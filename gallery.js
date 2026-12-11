@@ -1,7 +1,7 @@
 (function () {
   const COLLECTION_KEY = "sword-collection-v1";
-  const STARTER = ["guan", "jian", "dadao"];
-  const IMAGE_FALLBACK = { ji: "weaponsDatabase/fangtian_ji.webp" };
+  const STARTER = ["snake", "jian", "ji"];
+  const IMAGE_FALLBACK = { ji: "weaponsdatabase/03halberd.webp" };
 
   const wall = document.getElementById("gallery-wall");
   const count = document.getElementById("gallery-count");

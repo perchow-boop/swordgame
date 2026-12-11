@@ -4,38 +4,50 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#07080c" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>膠劍仔大戰｜吉利文具士多</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=land31" />
+  <link rel="stylesheet" href="style.css?v=land71" />
 </head>
 <body class="play-body">
   <main class="play-shell">
     <header class="play-hud">
       <div class="play-copy">
         <p id="scoreline">第 1 局 · 場 0 ： 0 · 局數 0 ： 0</p>
-        <p id="status" aria-live="polite">撳「開波」，玩家一先射。</p>
-        <p id="play-brief" class="play-brief"></p>
       </div>
       <div class="play-actions">
         <div class="mode-switch" role="group" aria-label="發射方式">
           <button type="button" class="text-btn mode-btn" id="mode-flick" aria-pressed="true">撥</button>
           <button type="button" class="text-btn mode-btn" id="mode-charge" aria-pressed="false">蓄力彈</button>
+          <button type="button" class="text-btn mode-btn" id="mode-slam" aria-pressed="false">重壓</button>
         </div>
         <button type="button" class="play-pause-btn" id="pause-btn">設定</button>
+        <label class="slowmo-toggle" for="slowmo-zoom">
+          <input type="checkbox" id="slowmo-zoom" checked />
+          慢動作特寫
+        </label>
       </div>
     </header>
 
     <section class="stage play-stage" aria-label="對戰枱面">
       <canvas id="arena" width="1376" height="768">你的瀏覽器不支援 Canvas。</canvas>
+      <div id="pace-banner" class="pace-banner" hidden>
+        <div class="chop" aria-hidden="true">勝</div>
+        <p id="pace-title"></p>
+        <p id="pace-detail"></p>
+      </div>
       <div id="intro" class="veil">
         <div class="poster">
           <p class="eyebrow">吉利文具士多呈獻</p>
           <h2>點樣玩膠劍仔</h2>
           <ol>
-            <li>輪流拖自己把劍。慢推係「撥」，貼住枱面滑。</li>
+            <li>輪流拖自己把劍。慢推係「撥」，貼住枱面滑。力度睇撳落到放手推咗幾遠、幾快。</li>
             <li>撳住再快手甩開係「彈」，會短暫離地，撞到先翻。</li>
+            <li>「重壓」要向後拉住蓄力再放手。劍會跳起飛過對手，壓中先算贏，而且有冷卻。</li>
             <li>兩把劍停低之後，邊把疊喺上面就贏一舖。</li>
             <li>出手之後呢場唔可以再換劍。輸咗嘅劍呢局會打叉。先疊贏對方三把武器就贏呢一局。先贏兩局就贏晒。</li>
           </ol>
@@ -48,8 +60,7 @@
           <h2 id="result-title">玩家一勝</h2>
           <p id="result-detail"></p>
           <div class="play-end">
-            <button type="button" class="primary" id="again-btn">下一舖</button>
-            <button type="button" class="primary" id="replay-btn">重新開始</button>
+            <button type="button" class="primary" id="again-btn">再戰一局</button>
             <a class="primary" id="home-btn" href="index.html">返回主畫面</a>
           </div>
         </div>
@@ -79,6 +90,7 @@
     <div class="poster" role="dialog" aria-modal="true" aria-labelledby="pause-title">
       <p class="eyebrow">吉利文具士多</p>
       <h2 id="pause-title">設定</h2>
+      <section class="account-dock" data-account-dock aria-live="polite"></section>
       <div class="play-end">
         <button type="button" class="primary" id="resume-btn">繼續</button>
         <button type="button" class="primary" id="help-btn">點樣玩</button>
@@ -91,9 +103,14 @@
 
   <button type="button" class="exit-fullscreen" id="exit-fullscreen" hidden>退出全螢幕</button>
 
+  <script src="app-version.js?v=land42"></script>
+  <script src="version-check.js?v=land43"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="weapon-store.js?v=webp1"></script>
+  <script src="supabase-client.js?v=land34"></script>
+  <script src="auth.js?v=land44"></script>
+  <script src="weapon-store.js?v=webp2"></script>
+  <script src="weapon-durability.js?v=land41"></script>
   <script src="matter.min.js"></script>
-  <script src="main.js?v=land29"></script>
+  <script src="main.js?v=land67"></script>
 </body>
 </html>

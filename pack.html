@@ -246,6 +246,7 @@
       <div id="stage" class="pack-stage relative flex items-center justify-center gap-6">
         <div class="pack-col relative flex shrink-0 flex-col">
         <header class="z-20 mb-1 flex shrink-0 flex-col items-center gap-1 rounded-2xl border border-amber-200/40 bg-red-900/80 px-3 py-2 text-center shadow-lg backdrop-blur-sm">
+          <a id="home-link" href="index.html" class="rounded-full border border-amber-200/80 bg-amber-50 px-3 py-1 text-sm font-black leading-none text-red-900 shadow-sm hover:bg-amber-100">返回主頁</a>
           <h1 class="font-shop whitespace-nowrap text-2xl leading-none text-amber-50">懷舊膠劍仔</h1>
           <p id="hint" class="whitespace-nowrap text-xs leading-none text-amber-100">按住盲袋，向下撕開</p>
           <p id="draws" hidden class="whitespace-nowrap text-sm font-black leading-none tracking-widest text-amber-50"></p>
@@ -316,7 +317,11 @@
     </main>
   </div>
 
-  <script src="weapon-store.js?v=webp1"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-client.js?v=land34"></script>
+  <script src="auth.js?v=land44"></script>
+  <script src="weapon-durability.js?v=land38"></script>
+  <script src="weapon-store.js?v=webp2"></script>
   <script>
     const PRIZES = WeaponStore.load()
       .filter((item) => item.imageData || item.image)
@@ -352,6 +357,9 @@
     let phase = "idle";
     let drawsLeft = 3;
     let pulled = [];
+    let ownedIds = [];
+    let grantChain = Promise.resolve();
+    let ownedCount = null;
     let leaveTimer = 0;
     let pointerId = null;
     let startY = 0;
@@ -367,10 +375,43 @@
       draws.textContent = (packMode === "online" ? "你的三包 · " : "") + "剩餘 " + drawsLeft + " 次";
     }
 
-    function finishDraft() {
+    function grantDrawn(item) {
+      const ready = window.swordAuth && window.swordAuth.ready ? window.swordAuth.ready : Promise.resolve();
+      return ready.then(async () => {
+        if (!window.WeaponDurability || !item || !item.id) return null;
+        if (window.swordSupabase) window.WeaponDurability.bind(window.swordSupabase);
+        if (ownedCount == null && window.swordSupabase) {
+          const { data, error } = await window.swordSupabase.from("user_weapons").select("id");
+          if (error) throw error;
+          ownedCount = Array.isArray(data) ? data.length : 0;
+        }
+        if (ownedCount >= 50) throw new Error("weapon limit");
+        return window.WeaponDurability.grantWeapon(item.id);
+      }).then((row) => {
+        if (row && row.id) {
+          ownedCount = (ownedCount || 0) + 1;
+          setHint(item.name + "已寫入武器冊。");
+        }
+        return row || null;
+      }).catch((error) => {
+        const message = error && error.message ? error.message : "";
+        if (/not authenticated/i.test(message)) setHint("遊客登入未完成，這包未能寫入武器冊。");
+        else if (/not found/i.test(message)) setHint("武器表未有這把劍，未能寫入。");
+        else if (/weapon limit/i.test(message)) setHint("武器冊已滿 50 件，這包未能寫入。");
+        else if (/schema cache|could not find the function/i.test(message)) setHint("請先在 Supabase 執行 grant_weapon.sql。");
+        else setHint("武器未能寫入武器冊。");
+        return null;
+      });
+    }
+
+    async function finishDraft() {
       window.clearTimeout(leaveTimer);
       try {
+        await grantChain;
+      } catch (error) {}
+      try {
         sessionStorage.setItem("sword-draft-v1", JSON.stringify(pulled));
+        sessionStorage.setItem("sword-owned-v1", JSON.stringify(ownedIds));
       } catch (error) {}
       const params = new URLSearchParams(window.location.search);
       let mode = params.get("mode") || "cpu";
@@ -435,7 +476,18 @@
       statGrip.innerHTML = meter(item.grip, "🛞");
       statGrip.setAttribute("aria-label", "摩擦力 " + item.grip + "／5");
       prizeTrait.textContent = item.trait;
-      if (draft && item.id) pulled.push(item.id);
+      if (item.id) {
+        const job = grantDrawn(item);
+        grantChain = grantChain.then(() => job);
+        if (draft) {
+          const slot = pulled.length;
+          pulled.push(item.id);
+          ownedIds[slot] = "";
+          job.then((row) => {
+            if (row && row.id) ownedIds[slot] = row.id;
+          });
+        }
+      }
       pack.classList.remove("holding", "idle");
       pack.style.transition = "opacity 0.22s ease, transform 0.22s ease";
       pack.style.opacity = "0";
@@ -531,7 +583,7 @@
     let screenPress = false;
     document.addEventListener("pointerdown", (event) => {
       if (phase !== "revealed" || event.button !== 0) return;
-      if (event.target.closest && event.target.closest("#again")) return;
+      if (event.target.closest && event.target.closest("#again, #home-link")) return;
       screenPress = true;
     });
     document.addEventListener("pointerup", (event) => {

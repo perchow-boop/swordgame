@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=land28" />
+  <link rel="stylesheet" href="style.css?v=land71" />
 </head>
 <body>
   <main class="book">
@@ -29,7 +29,7 @@
             <h2>點樣玩膠劍仔</h2>
             <ol>
               <li>兩個人輪流，每人只可以拖自己把劍。</li>
-              <li>水平慢推係「撥」，劍貼住枱面滑。撳住再快手甩開係「彈」，會短暫離地，撞到先翻同跳。</li>
+              <li>水平慢推係「撥」，劍貼住枱面滑。力度睇撳落到放手推咗幾遠、幾快。撳住再快手甩開係「彈」，會短暫離地，撞到先翻同跳。</li>
               <li>「蓄力彈」由撳落嗰點拉開，蓄力期間把劍唔會郁。蓄力條會升到 100% 再跌返 0，一直循環。放手嗰刻幾多力，劍就向拉嘅反方向彈幾遠。</li>
               <li>兩把劍完全停低、貼返張枱之後先計輸贏。</li>
               <li>邊把劍疊喺對手上面，邊個就贏一場，輸咗嘅劍呢局禁用。先疊贏對方三把武器就贏呢一局。三局兩勝，先贏兩局就贏晒。</li>
@@ -69,6 +69,7 @@
         <div class="mode-switch" role="group" aria-label="發射方式">
           <button type="button" class="text-btn mode-btn" id="mode-flick" aria-pressed="true">撥／彈</button>
           <button type="button" class="text-btn mode-btn" id="mode-charge" aria-pressed="false">蓄力彈</button>
+          <button type="button" class="text-btn mode-btn" id="mode-slam" aria-pressed="false">重壓</button>
         </div>
         <div class="mode-switch" role="group" aria-label="場地">
           <button type="button" class="text-btn mode-btn" id="terrain-wood" aria-pressed="true">木桌</button>
@@ -261,7 +262,7 @@
             <input id="tune-flick-power" type="range" min="0.04" max="0.25" step="0.01" value="0.11" />
             <strong id="tune-flick-power-val">0.11</strong>
           </label>
-          <p class="tune-note">順手彈：拉動距離變成飛行速度嘅倍數。</p>
+          <p class="tune-note">撥／彈：力度係按下到放手的距離除以時間。呢個倍數再將嗰下手速放大或收細。</p>
           <label class="tune">
             <span>出手門檻</span>
             <input id="tune-min-speed" type="range" min="0.4" max="8" step="0.1" value="2.2" />
@@ -361,9 +362,13 @@
       </div>
     </section>
   </main>
+  <script src="app-version.js?v=land42"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="weapon-store.js?v=webp1"></script>
+  <script src="supabase-client.js?v=land34"></script>
+  <script src="auth.js?v=land44"></script>
+  <script src="weapon-store.js?v=webp2"></script>
+  <script src="weapon-durability.js?v=land41"></script>
   <script src="matter.min.js"></script>
-  <script src="main.js?v=land27"></script>
+  <script src="main.js?v=land65"></script>
 </body>
 </html>

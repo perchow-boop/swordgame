@@ -2,16 +2,20 @@
 (function () {
   const SUPABASE_URL = "https://zhnbdrszwyndgeuesxeg.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_1VmQz0zDoci9fn8yUH58bw_GJYuiq8H";
-  let supabaseClient = null;
-  try {
-    if (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY) {
-      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-        auth: { persistSession: false, autoRefreshToken: false },
-      });
+  let supabaseClient = window.swordSupabase || null;
+  if (!supabaseClient) {
+    try {
+      if (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY) {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+        });
+        window.swordSupabase = supabaseClient;
+      }
+    } catch (error) {
+      supabaseClient = null;
     }
-  } catch (error) {
-    supabaseClient = null;
   }
+  if (window.WeaponDurability) window.WeaponDurability.bind(supabaseClient);
 
   if (!window.Matter) {
     document.body.insertAdjacentHTML(
@@ -30,6 +34,23 @@
   const DESIGN_S = Math.min(VIEW_W / DESIGN_W, VIEW_H / DESIGN_H);
   const DESIGN_OX = (VIEW_W - DESIGN_W * DESIGN_S) / 2;
   const DESIGN_OY = (VIEW_H - DESIGN_H * DESIGN_S) / 2;
+  const HITSTOP_MS = 70;
+  const SLOWMO_MS = 550;
+  const RESTORE_MS = 160;
+  const SLOWMO_SCALE = 0.12;
+  const ZOOM_TARGET = 1.6;
+  const ZOOM_IN_MS = 120;
+  const SHAKE_MAGNITUDE = 7;
+  const SHAKE_MS = 150;
+  const KO_STAMP_SCALE = 1;
+  const KO_START_SCALE = 1.8;
+  const KO_SMASH_SCALE = 0.88;
+  const KO_SETTLE_SCALE = 1.05;
+  const KO_TILT = -12 * Math.PI / 180;
+  const KO_PORTRAIT_TURN = Math.PI / 2;
+  const SPARK_COUNT = 12;
+  const SLOWMO_SFX_RATE = 0.7;
+  const SLOWMO_KEY = "plastic_sword_slowmo_enabled";
   function layoutX(x) { return DESIGN_OX + x * DESIGN_S; }
   function layoutY(y) { return DESIGN_OY + y * DESIGN_S; }
   const RIM = 64 * DESIGN_S;
@@ -62,6 +83,7 @@
     stableNeed: 10,
     turnNeed: 36,
   };
+  const SLAM_COOLDOWN = 2800;
   const TUNE_BASE = Object.assign({}, tune);
   const WORLD_SCALE_KEYS = { skimSpeed: 1, stackH: 1, maxDrag: 1, minSpeed: 1, maxSpeed: 1, zGravity: 1, overlapMin: 2 };
   function applyWorldScale(key, value) {
@@ -152,11 +174,22 @@
   let phase = "intro";
   let current = null;
   let matchOver = false;
+  let paceTimer = 0;
+  let paceHold = 0;
+  let paceDeadline = 0;
+  let paceQueued = false;
   let drag = null;
   let lastLoser = null;
   let lastMover = null;
   let lastSlip = null;
   let controlMode = "flick";
+  let timeScale = 1;
+  let enableHitstopZoom = loadSlowmoPref();
+  let hasTriggeredHitstop = false;
+  let hitstop = null;
+  let cameraZoom = 1;
+  let cameraFocus = { x: VIEW_W / 2, y: VIEW_H / 2 };
+  let simAcc = 0;
   let forgeOpen = false;
   let matchMode = "duo";
   let roomCode = "";
@@ -164,6 +197,10 @@
   let onlineToken = "";
   let onlineAfter = 0;
   let onlineReady = true;
+  let hasDeductedDurability = false;
+  let durabilityOpening = false;
+  let durabilityFarewell = "";
+  let fightOpening = false;
   let onlineDrafts = { p1: null, p2: null };
   let onlineWeapon = "pack";
   let onlineChannel = null;
@@ -227,90 +264,115 @@
   ];
   Composite.add(engine.world, statics);
 
-  const weaponsDatabase = {
-    guandao: {
-      id: "guan",
-      name: "關刀",
-      image: "weaponsDatabase/guandao.webp",
-      mass: 16,
-      friction: 0.96,
-      scale: 1.08,
-      price: "$6.0",
-      tint: "#e31c23",
+  const weaponsdatabase = {
+    snakesword: {
+      id: "snake",
+      name: "蛇劍",
+      image: "weaponsdatabase/01snakesword.webp",
+      mass: 7.4,
+      friction: 0.48,
+      scale: 1,
+      price: "$7.0",
+      tint: "#e10600",
       parts: [
-        { kind: "box", role: "shaft", thick: 1, x: -22, y: 0, w: 150, h: 12, chamfer: 3, fill: "#8d5a32" },
-        { kind: "box", role: "spine", thick: 0.92, x: 82, y: -2, w: 86, h: 20, angle: -0.16, chamfer: 4, fill: "#d01218" },
-        { kind: "box", role: "edge", thick: 0.28, x: 96, y: -16, w: 74, h: 8, angle: -0.3, chamfer: 2, fill: "#f6d5d6" },
-        { kind: "box", role: "collar", thick: 0.7, x: 40, y: 4, w: 22, h: 18, chamfer: 3, fill: "#f0c14a" },
-        { kind: "circle", role: "pommel", thick: 1, x: -108, y: 0, r: 8, fill: "#4a2c18" },
+        { kind: "box", role: "blade", thick: 0.45, x: 36, y: 0, w: 168, h: 16, chamfer: 4, fill: "#e10600" },
+        { kind: "box", role: "guard", thick: 0.75, x: -62, y: 0, w: 12, h: 34, chamfer: 2, fill: "#ffd0d0" },
+        { kind: "box", role: "grip", thick: 1, x: -96, y: 0, w: 50, h: 12, chamfer: 4, fill: "#8d1a16" },
+        { kind: "circle", role: "pommel", x: -128, y: 0, r: 8, fill: "#ffd0d0" },
+      ],
+    },
+    axe: {
+      id: "axe",
+      name: "戰斧",
+      image: "weaponsdatabase/02axe.webp",
+      mass: 14,
+      friction: 0.88,
+      scale: 1,
+      price: "$6.0",
+      tint: "#1f6feb",
+      parts: [
+        { kind: "box", role: "shaft", thick: 1, x: -10, y: 0, w: 150, h: 12, chamfer: 3, fill: "#1f6feb" },
+        { kind: "box", role: "head", thick: 0.9, x: 88, y: 0, w: 42, h: 48, chamfer: 6, fill: "#1f6feb" },
+        { kind: "circle", role: "pommel", thick: 1, x: -100, y: 0, r: 8, fill: "#9ec1ff" },
+      ],
+    },
+    ji: {
+      id: "ji",
+      name: "卜字戟",
+      image: "weaponsdatabase/03halberd.webp",
+      mass: 16,
+      friction: 0.72,
+      scale: 1,
+      price: "$10.0",
+      tint: "#ff6a1a",
+      parts: [
+        { kind: "box", role: "shaft", thick: 1, x: -8, y: 0, w: 168, h: 12, chamfer: 3, fill: "#ff6a1a" },
+        { kind: "box", role: "tip", thick: 0.42, x: 104, y: 0, w: 54, h: 14, chamfer: 4, fill: "#ff6a1a" },
+        { kind: "box", role: "horn", thick: 0.3, x: 66, y: -20, w: 50, h: 11, angle: -0.72, chamfer: 4, fill: "#ffb088" },
+        { kind: "box", role: "horn", thick: 0.3, x: 66, y: 20, w: 50, h: 11, angle: 0.72, chamfer: 4, fill: "#ffb088" },
+        { kind: "circle", role: "pommel", thick: 1, x: -106, y: 0, r: 8, fill: "#ffb088" },
+      ],
+    },
+    bident: {
+      id: "bident",
+      name: "雙叉",
+      image: "weaponsdatabase/04bident.webp",
+      mass: 11,
+      friction: 0.66,
+      scale: 1,
+      price: "$5.5",
+      tint: "#f0a020",
+      parts: [
+        { kind: "box", role: "shaft", thick: 1, x: -16, y: 0, w: 150, h: 12, chamfer: 3, fill: "#f0a020" },
+        { kind: "box", role: "horn", thick: 0.4, x: 86, y: -16, w: 48, h: 12, chamfer: 4, fill: "#f0a020" },
+        { kind: "box", role: "horn", thick: 0.4, x: 86, y: 16, w: 48, h: 12, chamfer: 4, fill: "#f0a020" },
       ],
     },
     jian: {
       id: "jian",
       name: "長劍",
-      image: "weaponsDatabase/jian.webp",
+      image: "weaponsdatabase/05sword.webp",
       mass: 6.2,
       friction: 0.4,
       scale: 0.96,
       price: "$4.5",
-      tint: "#3ec6ff",
+      tint: "#e10600",
       parts: [
-        { kind: "box", role: "blade", thick: 0.4, x: 42, y: 0, w: 172, h: 14, chamfer: 4, fill: "#e7ebf0" },
-        { kind: "box", role: "guard", thick: 0.75, x: -50, y: 0, w: 10, h: 36, chamfer: 2, fill: "#d4af37" },
-        { kind: "box", role: "grip", thick: 1, x: -84, y: 0, w: 54, h: 12, chamfer: 4, fill: "#1f6b4a" },
-        { kind: "circle", role: "pommel", thick: 1, x: -118, y: 0, r: 7, fill: "#d4af37" },
+        { kind: "box", role: "blade", thick: 0.4, x: 42, y: 0, w: 172, h: 14, chamfer: 4, fill: "#e10600" },
+        { kind: "box", role: "guard", thick: 0.75, x: -50, y: 0, w: 10, h: 36, chamfer: 2, fill: "#ffd0d0" },
+        { kind: "box", role: "grip", thick: 1, x: -84, y: 0, w: 54, h: 12, chamfer: 4, fill: "#8d1a16" },
+        { kind: "circle", role: "pommel", thick: 1, x: -118, y: 0, r: 7, fill: "#ffd0d0" },
       ],
     },
-    ji: {
-      id: "ji",
-      name: "方天畫戟",
-      image: "weaponsDatabase/fangtian_ji.webp",
-      mass: 16,
-      friction: 0.72,
+    spear: {
+      id: "spear",
+      name: "長矛",
+      image: "weaponsdatabase/06spear.webp",
+      mass: 9,
+      friction: 0.52,
       scale: 1,
-      price: "$10.0",
+      price: "$4.0",
+      tint: "#f48fb1",
+      parts: [
+        { kind: "box", role: "shaft", thick: 1, x: -20, y: 0, w: 150, h: 10, chamfer: 3, fill: "#f48fb1" },
+        { kind: "box", role: "tip", thick: 0.4, x: 92, y: 0, w: 52, h: 22, chamfer: 6, fill: "#f48fb1" },
+        { kind: "circle", role: "pommel", thick: 1, x: -108, y: 0, r: 7, fill: "#f8c4d8" },
+      ],
+    },
+    rapier: {
+      id: "rapier",
+      name: "細劍",
+      image: "weaponsdatabase/07rapier.webp",
+      mass: 5.4,
+      friction: 0.34,
+      scale: 1,
+      price: "$8.0",
       tint: "#f0c14a",
       parts: [
-        { kind: "box", role: "shaft", thick: 1, x: -8, y: 0, w: 168, h: 12, chamfer: 3, fill: "#2c2c2c" },
-        { kind: "box", role: "tip", thick: 0.42, x: 104, y: 0, w: 54, h: 14, chamfer: 4, fill: "#f0c14a" },
-        { kind: "box", role: "horn", thick: 0.3, x: 66, y: -20, w: 50, h: 11, angle: -0.72, chamfer: 4, fill: "#f0c14a" },
-        { kind: "box", role: "horn", thick: 0.3, x: 66, y: 20, w: 50, h: 11, angle: 0.72, chamfer: 4, fill: "#f0c14a" },
-        { kind: "circle", role: "pommel", thick: 1, x: -106, y: 0, r: 8, fill: "#9f1d18" },
-      ],
-    },
-    dadao: {
-      id: "dadao",
-      name: "大刀",
-      image: "weaponsDatabase/dadao.webp",
-      mass: 13.5,
-      friction: 0.9,
-      scale: 1.04,
-      price: "$5.0",
-      tint: "#e48aaa",
-      parts: [
-        { kind: "box", role: "spine", thick: 0.9, x: 24, y: 2, w: 140, h: 28, chamfer: 8, fill: "#e48aaa" },
-        { kind: "box", role: "edge", thick: 0.32, x: 40, y: -16, w: 120, h: 10, chamfer: 3, fill: "#f6d5e4" },
-        { kind: "box", role: "guard", thick: 0.75, x: -58, y: 0, w: 18, h: 34, chamfer: 3, fill: "#f3c4d4" },
-        { kind: "box", role: "grip", thick: 1, x: -96, y: 0, w: 52, h: 14, chamfer: 5, fill: "#c46b8a" },
-        { kind: "circle", role: "pommel", x: -128, y: 0, r: 9, fill: "#f3c4d4" },
-      ],
-    },
-    snakesword: {
-      id: "snake",
-      name: "蛇劍",
-      image: "weaponsDatabase/snakesword.webp",
-      mass: 7.4,
-      friction: 0.48,
-      scale: 1,
-      price: "$7.0",
-      tint: "#1f8a45",
-      parts: [
-        { kind: "box", role: "blade", thick: 0.45, x: 36, y: 0, w: 168, h: 16, chamfer: 4, fill: "#1f8a45" },
-        { kind: "box", role: "wave", thick: 0.3, x: 20, y: -14, w: 70, h: 12, angle: -0.35, chamfer: 4, fill: "#39b86a" },
-        { kind: "box", role: "wave", thick: 0.3, x: 48, y: 14, w: 70, h: 12, angle: 0.35, chamfer: 4, fill: "#167a38" },
-        { kind: "box", role: "guard", thick: 0.75, x: -62, y: 0, w: 12, h: 34, chamfer: 2, fill: "#d8f5e2" },
-        { kind: "box", role: "grip", thick: 1, x: -96, y: 0, w: 50, h: 12, chamfer: 4, fill: "#0e5c2c" },
-        { kind: "circle", role: "pommel", x: -128, y: 0, r: 8, fill: "#d8f5e2" },
+        { kind: "box", role: "blade", thick: 0.28, x: 36, y: 0, w: 168, h: 8, chamfer: 3, fill: "#f0c14a" },
+        { kind: "box", role: "guard", thick: 0.7, x: -58, y: 0, w: 10, h: 36, chamfer: 2, fill: "#ffe08a" },
+        { kind: "box", role: "grip", thick: 1, x: -90, y: 0, w: 46, h: 10, chamfer: 4, fill: "#c4922a" },
+        { kind: "circle", role: "pommel", thick: 1, x: -120, y: 0, r: 6, fill: "#ffe08a" },
       ],
     },
   };
@@ -319,8 +381,8 @@
     if (!window.WeaponStore) return [];
     const extras = [];
     WeaponStore.load().forEach((item) => {
-      const record = Object.keys(weaponsDatabase)
-        .map((key) => weaponsDatabase[key])
+      const record = Object.keys(weaponsdatabase)
+        .map((key) => weaponsdatabase[key])
         .find((weapon) => weapon.id === item.id);
       if (record) {
         record.name = item.name || record.name;
@@ -341,14 +403,16 @@
 
   let weaponSerial = 1;
 
-  const GUAN = weaponFromRecord(weaponsDatabase.guandao);
-  const JIAN = weaponFromRecord(weaponsDatabase.jian);
-  const JI = weaponFromRecord(weaponsDatabase.ji);
-  const DADAO = weaponFromRecord(weaponsDatabase.dadao);
-  const SNAKE = weaponFromRecord(weaponsDatabase.snakesword);
+  const SNAKE = weaponFromRecord(weaponsdatabase.snakesword);
+  const AXE = weaponFromRecord(weaponsdatabase.axe);
+  const JI = weaponFromRecord(weaponsdatabase.ji);
+  const BIDENT = weaponFromRecord(weaponsdatabase.bident);
+  const JIAN = weaponFromRecord(weaponsdatabase.jian);
+  const SPEAR = weaponFromRecord(weaponsdatabase.spear);
+  const RAPIER = weaponFromRecord(weaponsdatabase.rapier);
 
-  const p1Catalog = ownCatalog([GUAN, JIAN, JI, DADAO, SNAKE]);
-  const p2Catalog = ownCatalog([GUAN, JIAN, JI, DADAO, SNAKE]);
+  const p1Catalog = ownCatalog([SNAKE, AXE, JI, BIDENT, JIAN, SPEAR, RAPIER]);
+  const p2Catalog = ownCatalog([SNAKE, AXE, JI, BIDENT, JIAN, SPEAR, RAPIER]);
   const p1 = makePlayer("p1", "玩家一", "#c81d25", layoutX(420), layoutY(560), -0.04 + TABLE_YAW, p1Catalog, p1Catalog[0]);
   const p2 = makePlayer("p2", "玩家二", "#1d4fbf", layoutX(1500), layoutY(520), Math.PI + 0.04 + TABLE_YAW, p2Catalog, p2Catalog[0]);
   const players = [p1, p2];
@@ -359,6 +423,14 @@
   renderArmory(p2);
   arm(p1, p1.weapon);
   arm(p2, p2.weapon);
+  const authReady = window.swordAuth && window.swordAuth.ready ? window.swordAuth.ready : Promise.resolve();
+  authReady.then(() => {
+    if (launchMode === "duo" || !window.WeaponDurability) return [];
+    return window.WeaponDurability.loadOwnedWeapons();
+  }).then((rows) => {
+    if (launchMode === "duo") return;
+    applyOwnedWeapons(rows);
+  }).catch(() => {});
   storedExtras.forEach((item) => {
     const record = {
       id: item.id,
@@ -374,7 +446,7 @@
         { kind: "box", role: "grip", x: -80, y: 0, w: 48, h: 14, chamfer: 4, fill: "#5a331c" },
       ],
     };
-    weaponsDatabase[record.id] = record;
+    weaponsdatabase[record.id] = record;
     const weapon = weaponFromRecord(record);
     players.forEach((player) => player.catalog.push(cloneWeapon(weapon)));
   });
@@ -418,18 +490,34 @@
     } catch (error) {}
     window.location.replace("pack.html?" + back.toString());
   }
-  if (rolled.length && launchMode === "online") {
+  if (launchMode === "duo") {
+    try { sessionStorage.removeItem("sword-owned-v1"); } catch (error) {}
+    const baseCodes = ["snake", "axe", "ji", "bident", "jian", "spear", "rapier"];
+    const readCodes = (key) => (launch.get(key) || "").split(",").map((id) => id.trim()).filter(Boolean);
+    const leftCodes = readCodes("p1");
+    const rightCodes = readCodes("p2");
+    const left = swordsFromIds(leftCodes.length ? leftCodes : baseCodes, null);
+    const right = swordsFromIds(rightCodes.length ? rightCodes : baseCodes, null);
+    if (left.length && right.length) {
+      p1.catalog = left;
+      p2.catalog = right;
+      renderArmory(p1);
+      renderArmory(p2);
+      arm(p1, left[0]);
+      arm(p2, right[0]);
+    }
+  } else if (rolled.length && launchMode === "online") {
     onlineDrafts[onlineSeat] = rolled.slice(0, 3);
     try {
       applySeatLoadout(onlineSeat === "p2" ? p2 : p1, onlineDrafts[onlineSeat]);
     } catch (error) {}
   } else if (rolled.length) applyDrawnLoadout(rolled);
   else if (launchMode === "cpu" && !picked) applyDrawnLoadout(drafted);
-  if (!rolled.length && picked) {
+  if (!rolled.length && picked && launchMode !== "duo") {
     equipNamed(p1, launch.get("p1"));
     equipNamed(p2, launch.get("p2"));
   }
-  loadWeaponsDatabase();
+  loadweaponsdatabase();
   paintBackdrop();
   if (launch.get("ai")) setAiLevel(launch.get("ai"));
   if (launch.get("terrain")) applyTerrain(launch.get("terrain"));
@@ -504,11 +592,215 @@
 
   requestAnimationFrame(frame);
 
+  function loadSlowmoPref() {
+    try {
+      const saved = localStorage.getItem(SLOWMO_KEY);
+      if (saved === "0") return false;
+      if (saved === "1") return true;
+    } catch (error) {
+      /* keep the default */
+    }
+    return true;
+  }
+
+  function resetHitstop() {
+    hitstop = null;
+    timeScale = 1;
+    cameraZoom = 1;
+    cameraFocus = { x: VIEW_W / 2, y: VIEW_H / 2 };
+    simAcc = 0;
+    hasTriggeredHitstop = false;
+  }
+
+  function applyCamera() {
+    ctx.translate(VIEW_W / 2, VIEW_H / 2);
+    ctx.scale(cameraZoom, cameraZoom);
+    ctx.translate(-cameraFocus.x, -cameraFocus.y);
+  }
+
+  function confirmWin(winner) {
+    if (!winner || winner === "tie" || hitstop || hasTriggeredHitstop) return;
+    hasTriggeredHitstop = true;
+    if (!enableHitstopZoom) {
+      winRound(winner);
+      return;
+    }
+    const center = p1.body && p2.body ? overlapCenter(p1.body, p2.body) : { x: VIEW_W / 2, y: VIEW_H / 2 };
+    hitstop = {
+      winner,
+      start: performance.now(),
+      focusX: center.x,
+      focusY: center.y,
+      sparks: Array.from({ length: SPARK_COUNT }, (_, index) => ({
+        ang: (index / SPARK_COUNT) * Math.PI * 2 + (index % 2) * 0.18,
+        len: 34 + (index % 4) * 16,
+      })),
+    };
+    timeScale = 0;
+    simAcc = 0;
+    playKoStamp();
+  }
+
+  function finishHitstop() {
+    if (!hitstop) return;
+    const winner = hitstop.winner;
+    hitstop = null;
+    timeScale = 1;
+    cameraZoom = 1;
+    cameraFocus = { x: VIEW_W / 2, y: VIEW_H / 2 };
+    simAcc = 0;
+    winRound(winner);
+  }
+
+  function hitstopElapsed(now) {
+    return now - hitstop.start;
+  }
+
+  function stepHitstop(now) {
+    if (!hitstop) return;
+    const elapsed = hitstopElapsed(now);
+    const slowEnd = HITSTOP_MS + SLOWMO_MS;
+    const restoreEnd = slowEnd + RESTORE_MS;
+    if (elapsed < slowEnd) {
+      timeScale = elapsed < HITSTOP_MS ? 0 : SLOWMO_SCALE;
+      const zoomU = Math.min(1, elapsed / ZOOM_IN_MS);
+      const zoomEase = 1 - Math.pow(1 - zoomU, 3);
+      cameraZoom = 1 + (ZOOM_TARGET - 1) * zoomEase;
+      cameraFocus.x = VIEW_W / 2 + (hitstop.focusX - VIEW_W / 2) * zoomEase;
+      cameraFocus.y = VIEW_H / 2 + (hitstop.focusY - VIEW_H / 2) * zoomEase;
+      return;
+    }
+    if (elapsed < restoreEnd) {
+      const mix = (elapsed - slowEnd) / RESTORE_MS;
+      const ease = mix * mix * (3 - 2 * mix);
+      timeScale = SLOWMO_SCALE + (1 - SLOWMO_SCALE) * ease;
+      const stay = 1 - ease;
+      cameraZoom = 1 + (ZOOM_TARGET - 1) * stay;
+      cameraFocus.x = VIEW_W / 2 + (hitstop.focusX - VIEW_W / 2) * stay;
+      cameraFocus.y = VIEW_H / 2 + (hitstop.focusY - VIEW_H / 2) * stay;
+      return;
+    }
+    finishHitstop();
+  }
+
+  function hitstopShake(now) {
+    if (!hitstop || reducedMotion) return 0;
+    const elapsed = hitstopElapsed(now);
+    if (elapsed >= SHAKE_MS) return 0;
+    let mag = SHAKE_MAGNITUDE * (1 - elapsed / SHAKE_MS);
+    if (portraitArena()) {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0) mag *= Math.min(2.6, canvas.width / rect.width);
+    }
+    return mag;
+  }
+
+  function koStampScale(elapsed) {
+    const drop = 90;
+    const back = 80;
+    if (elapsed <= drop) {
+      const u = elapsed / drop;
+      return KO_START_SCALE + (KO_SMASH_SCALE - KO_START_SCALE) * u * u;
+    }
+    if (elapsed <= drop + back) {
+      const u = (elapsed - drop) / back;
+      const ease = 1 - Math.pow(1 - u, 2);
+      return KO_SMASH_SCALE + (KO_SETTLE_SCALE - KO_SMASH_SCALE) * ease;
+    }
+    return KO_SETTLE_SCALE;
+  }
+
+  function drawHitShockwave(now) {
+    if (!hitstop) return;
+    const elapsed = hitstopElapsed(now);
+    const slowEnd = HITSTOP_MS + SLOWMO_MS;
+    const restoreEnd = slowEnd + RESTORE_MS;
+    const fade = elapsed < slowEnd ? 1 : Math.max(0, 1 - (elapsed - slowEnd) / RESTORE_MS);
+    if (elapsed >= HITSTOP_MS && fade > 0) {
+      const age = (elapsed - HITSTOP_MS) / SLOWMO_MS;
+      const radius = 20 + Math.min(age, 1) * 150;
+      const alpha = (age <= 1 ? 0.95 * (1 - age * 0.45) : 0.4) * fade;
+      ctx.save();
+      ctx.translate(hitstop.focusX, hitstop.focusY);
+      ctx.beginPath();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "rgba(255,255,255," + alpha.toFixed(3) + ")";
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      hitstop.sparks.forEach((spark) => {
+        const reach = spark.len * (0.35 + Math.min(age, 1) * 1.15);
+        ctx.strokeStyle = "rgba(255,244,214," + (0.85 * fade).toFixed(3) + ")";
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(spark.ang) * 12, Math.sin(spark.ang) * 12);
+        ctx.lineTo(Math.cos(spark.ang) * reach, Math.sin(spark.ang) * reach);
+        ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255," + (0.9 * fade).toFixed(3) + ")";
+        ctx.fillRect(Math.cos(spark.ang) * reach - 2, Math.sin(spark.ang) * reach - 2, 4, 4);
+      });
+      ctx.restore();
+    }
+    if (elapsed >= restoreEnd || fade <= 0) return;
+    const scale = koStampScale(elapsed) * KO_STAMP_SCALE;
+    ctx.save();
+    ctx.translate(hitstop.focusX, hitstop.focusY);
+    ctx.rotate(KO_TILT + (portraitArena() ? KO_PORTRAIT_TURN : 0));
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = fade;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#7a1020";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(0, 0, 62, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 50, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.font = '900 64px "Arial Black", "Noto Sans TC", sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = "#fff4d6";
+    ctx.strokeText("KO!", 0, 4);
+    ctx.fillStyle = "#c81d25";
+    ctx.fillText("KO!", 0, 4);
+    ctx.restore();
+  }
+
+  function drawHitVignette() {
+    if (!hitstop) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    const upright = h > w;
+    const near = Math.min(w, h);
+    const far = Math.max(w, h);
+    const fade = ctx.createRadialGradient(w / 2, h / 2, near * (upright ? 0.2 : 0.22), w / 2, h / 2, far * (upright ? 0.55 : 0.62));
+    fade.addColorStop(0, "rgba(0,0,0,0)");
+    fade.addColorStop(1, "rgba(0,0,0,0.46)");
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
   function frame(now) {
     const dt = lastTime ? Math.min(34, now - lastTime) : STEP;
     lastTime = now;
     const paused = !intro.hidden || phase === "result" || (pauseBox && !pauseBox.hidden);
-    if (!paused && onlineAnim) stepOnlineAnim(now);
+    if (hitstop && !paused) {
+      stepHitstop(now);
+      if (hitstop && timeScale > 0) {
+        simAcc += dt * timeScale;
+        let guard = 0;
+        while (simAcc >= STEP && guard < 4) {
+          stepWorld(STEP);
+          simAcc -= STEP;
+          guard += 1;
+        }
+      }
+    } else if (!paused && onlineAnim) stepOnlineAnim(now);
     else if (!paused && !onlineWatching()) {
       fireCpuShot(now);
       stepWorld(dt);
@@ -518,17 +810,29 @@
       acc = 0;
     }
     render(now);
+    refreshSlamButton();
     updateDesk();
     requestAnimationFrame(frame);
   }
 
   function render(now) {
     fitCanvas();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const upright = portraitArena();
+    ctx.save();
+    if (upright) {
+      ctx.translate(0, VIEW_W);
+      ctx.rotate(-Math.PI / 2);
+    }
+    ctx.save();
+    applyCamera();
+    const kick = hitstopShake(now) / Math.max(1, cameraZoom);
+    if (kick > 0.15) ctx.translate((Math.random() - 0.5) * 2 * kick, (Math.random() - 0.5) * 2 * kick);
     ctx.drawImage(backdrop, 0, 0, VIEW_W, VIEW_H);
     ctx.save();
     if (!reducedMotion && shake > 0.2) {
       ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
-      shake *= 0.84;
+      shake *= Math.pow(0.84, timeScale);
     } else {
       shake = 0;
     }
@@ -545,7 +849,7 @@
           }
         }
         player.trail.forEach((item) => {
-          item.life -= 0.07;
+          item.life -= 0.07 * timeScale;
         });
         player.trail = player.trail.filter((item) => item.life > 0).slice(-6);
       }
@@ -563,12 +867,19 @@
     }
 
     for (const player of ordered) {
+      if (player.stroke === "slam" && player.altitude > 1) drawShadow(player);
+    }
+    for (const player of ordered) {
+      if (player.stroke === "slam" && player.altitude > 1) continue;
       drawShadow(player);
       drawSword(player);
     }
+    for (const player of ordered) {
+      if (player.stroke === "slam" && player.altitude > 1) drawSword(player);
+    }
     if (forgeOpen) drawColliders();
 
-    if (drag && controlMode === "charge") drag.power = chargePower(drag);
+    if (drag && chargingMode()) drag.power = chargePower(drag);
     if (drag) drawSling(drag);
     else if (cpuPlan) drawCpuAim();
     if (fingerFlash) {
@@ -579,10 +890,10 @@
 
     for (let i = particles.length - 1; i >= 0; i -= 1) {
       const bit = particles[i];
-      bit.vy += 0.02;
-      bit.x += bit.vx;
-      bit.y += bit.vy;
-      bit.life -= 0.025;
+      bit.vy += 0.02 * timeScale;
+      bit.x += bit.vx * timeScale;
+      bit.y += bit.vy * timeScale;
+      bit.life -= 0.025 * timeScale;
       if (bit.life <= 0) {
         particles.splice(i, 1);
         continue;
@@ -598,8 +909,8 @@
 
     for (let i = rings.length - 1; i >= 0; i -= 1) {
       const ring = rings[i];
-      ring.r += 1.3;
-      ring.life -= 0.07;
+      ring.r += 1.3 * timeScale;
+      ring.life -= 0.07 * timeScale;
       if (ring.life <= 0) {
         rings.splice(i, 1);
         continue;
@@ -610,7 +921,11 @@
       ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
       ctx.stroke();
     }
+    drawHitShockwave(now);
     ctx.restore();
+    ctx.restore();
+    ctx.restore();
+    drawHitVignette();
   }
 
   function liftShift(lift) {
@@ -650,8 +965,33 @@
     return { x: vis.x - rx, y: vis.y - ry };
   }
 
+  function groundGeo(player) {
+    const held = player.altitude;
+    player.altitude = 0;
+    const pos = geoPos(player);
+    player.altitude = held;
+    return pos;
+  }
+
   function drawShadow(player) {
     const lift = player.altitude || 0;
+    const slamAir = player.stroke === "slam" && lift > 0.4;
+    if (slamAir) {
+      const ground = groundGeo(player);
+      const shrink = 1 - Math.min(0.32, lift / 360);
+      const alpha = Math.max(0.5, 0.78 - lift / 460);
+      const half = player.weapon && player.weapon.hitHalf ? player.weapon.hitHalf : { x: 78, y: 18 };
+      ctx.save();
+      ctx.translate(ground.x, ground.y + 10);
+      ctx.rotate(player.body.angle);
+      ctx.scale(shrink, shrink);
+      ctx.fillStyle = "rgba(10, 6, 4, " + alpha + ")";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, Math.max(56, half.x * 0.82), Math.max(16, half.y * 0.7), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
     const vis = geoPos(player);
     const ox = 3 + Math.min(3, lift * 0.04);
     const oy = 4 + Math.min(4, lift * 0.05);
@@ -701,9 +1041,12 @@
 
   function drawSword(player) {
     const vis = geoPos(player);
+    const rise = player.stroke === "slam" ? Math.max(0, player.altitude) : 0;
+    const scale = 1 + Math.min(0.48, rise / 130);
     ctx.save();
     ctx.translate(vis.x, vis.y);
     ctx.rotate(player.body.angle);
+    if (scale !== 1) ctx.scale(scale, scale);
     drawWeapon(ctx, player.weapon);
     ctx.restore();
   }
@@ -711,26 +1054,40 @@
   function drawTag(player, now) {
     if (phase === "result" || !player.body) return;
     const mine = phase === "aim" && player === current && !drag;
-    const label = mine ? (isCpu(player) ? "瞄緊" : controlMode === "charge" ? "蓄力" : "彈我") : player.name;
+    const label = mine ? (isCpu(player) ? "瞄緊" : controlMode === "charge" ? "蓄力" : controlMode === "slam" ? "重壓" : "彈我") : player.name;
     const vis = geoPos(player);
-    const y = vis.y - player.weapon.hitHalf.y - 6 + (mine && !reducedMotion ? Math.sin(now / 220) * 3 : 0);
-    const x = clamp(vis.x + (player.id === "p1" ? -28 : 28), 46, VIEW_W - 46);
+    const bob = mine && !reducedMotion ? Math.sin(now / 220) * 3 : 0;
+    const upright = portraitArena();
+    const y = upright ? vis.y : vis.y - player.weapon.hitHalf.y - 6 + bob;
+    const x = upright
+      ? clamp(vis.x + (player.id === "p1" ? 1 : -1) * (78 + bob), 80, VIEW_W - 80)
+      : clamp(vis.x + (player.id === "p1" ? -28 : 28), 46, VIEW_W - 46);
     ctx.save();
     ctx.font = '700 15px "Noto Sans TC", "Microsoft JhengHei", sans-serif';
     const width = ctx.measureText(label).width + 16;
-    pathRoundRect(ctx, x - width / 2, y - 22, width, 22, 5);
+    if (upright) {
+      ctx.translate(x, y);
+      ctx.rotate(Math.PI / 2);
+      pathRoundRect(ctx, -width / 2, -22, width, 22, 5);
+    } else {
+      pathRoundRect(ctx, x - width / 2, y - 22, width, 22, 5);
+    }
     ctx.fillStyle = player.color;
     ctx.fill();
     ctx.fillStyle = "#fffaf0";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(label, x, y - 11);
+    ctx.fillText(label, upright ? 0 : x, upright ? -11 : y - 11);
     ctx.restore();
   }
 
+  function chargingMode() {
+    return controlMode === "charge" || controlMode === "slam";
+  }
+
   function drawSling(state) {
-    const impulse = controlMode === "charge" ? chargeImpulse(state) : flickImpulse(state);
-    const origin = controlMode === "charge" ? state.anchor : state.origin;
+    const impulse = chargingMode() ? chargeImpulse(state) : flickImpulse(state);
+    const origin = chargingMode() ? state.anchor : state.origin;
     const finger = state.pos;
     const pose = arrowPose(origin, impulse);
     ctx.save();
@@ -742,7 +1099,7 @@
     ctx.lineTo(finger.x, finger.y);
     ctx.stroke();
     ctx.setLineDash([]);
-    if (controlMode !== "charge") {
+    if (controlMode === "flick") {
       const pointer = flickPointerPose(state);
       drawHand(fingerPoint, pointer, 1, "forward");
     }
@@ -798,25 +1155,12 @@
     }
     ctx.restore();
 
-    if (controlMode === "charge") {
+    if (chargingMode()) {
       const hand = chargeHandPose(state);
       drawHand(fingerCharge, hand, 1, "tail");
       if (!state.touchCharge) {
-        drawPowerBar(hand.x - hand.backX * 24 + hand.backY * 58, hand.y - hand.backY * 24 - hand.backX * 58, impulse.power || 0);
+        drawPowerBar(hand.x - hand.backX * 24 + hand.backY * 58, hand.y - hand.backY * 24 - hand.backX * 58, impulse.power || 0, controlMode === "slam" ? "起跳" : "蓄力");
       }
-    } else if (impulse.speed > 0.8) {
-      const pointer = flickPointerPose(state);
-      ctx.save();
-      ctx.font = '700 16px "Noto Sans TC", "Microsoft JhengHei", sans-serif';
-      ctx.fillStyle = "#7a1020";
-      ctx.textAlign = "left";
-      ctx.textBaseline = "alphabetic";
-      ctx.fillText(
-        "力度 " + Math.round((impulse.speed / tune.maxSpeed) * 100) + "%",
-        pointer.x - pointer.backX * 16 + pointer.backY * 78,
-        pointer.y - pointer.backY * 16 - pointer.backX * 78
-      );
-      ctx.restore();
     }
     if (state.touchCharge) drawTouchChargeCue(state, impulse);
   }
@@ -878,6 +1222,11 @@
 
   function onDown(event) {
     if (event.button !== 0) return;
+    if (hitstop) return;
+    if (playPage && phase === "result" && !matchOver) {
+      nextRound();
+      return;
+    }
     if (!intro.hidden || phase !== "aim" || drag) return;
     if (isCpuTurn()) {
       setStatus("電腦瞄緊，等佢射完。");
@@ -910,6 +1259,7 @@
     }
     const body = current.body;
     const now = performance.now();
+    const press = { x: point.x, y: point.y, t: now };
     let anchor = { x: point.x, y: point.y };
     if (chargingTouch) {
       const snapped = nearestSkeletonPoint(current, point);
@@ -920,10 +1270,11 @@
       pointerId: event.pointerId,
       origin: { x: body.position.x, y: body.position.y },
       anchor,
-      pos: controlMode === "charge" ? { x: point.x, y: point.y } : { x: body.position.x, y: body.position.y },
+      pos: chargingMode() ? { x: point.x, y: point.y } : { x: body.position.x, y: body.position.y },
       startAngle: body.angle,
       grab: { x: anchor.x - body.position.x, y: anchor.y - body.position.y },
-      samples: [{ x: point.x, y: point.y, t: now }],
+      press,
+      samples: [press],
       power: 0,
       touchCharge: chargingTouch,
     };
@@ -936,13 +1287,14 @@
   }
 
   function onMove(event) {
+    if (hitstop) return;
     if (!drag || event.pointerId !== drag.pointerId) {
       updateCursor(event);
       return;
     }
     event.preventDefault();
     const point = canvasPoint(event);
-    const base = controlMode === "charge" ? drag.anchor : drag.origin;
+    const base = chargingMode() ? drag.anchor : drag.origin;
     let dx = point.x - base.x;
     let dy = point.y - base.y;
     const dist = Math.hypot(dx, dy) || 1;
@@ -952,8 +1304,8 @@
     }
     drag.pos = { x: base.x + dx, y: base.y + dy };
     drag.samples.push({ x: point.x, y: point.y, t: performance.now() });
-    if (drag.samples.length > 14) drag.samples.shift();
-    drag.power = controlMode === "charge" ? chargePower(drag) : Math.min(1, flickImpulse(drag).speed / tune.maxSpeed);
+    if (drag.samples.length > 16) drag.samples.splice(1, drag.samples.length - 16);
+    drag.power = chargingMode() ? chargePower(drag) : Math.min(1, flickImpulse(drag).speed / tune.maxSpeed);
     canvas.style.cursor = controlMode === "flick" ? "none" : "grabbing";
   }
 
@@ -975,21 +1327,31 @@
   }
 
   function flickImpulse(state) {
-    const dx = state.pos.x - state.origin.x;
-    const dy = state.pos.y - state.origin.y;
+    const press = state.press || (state.samples && state.samples[0]);
+    const last = state.samples && state.samples[state.samples.length - 1];
+    const dx = press && last ? last.x - press.x : state.pos.x - state.origin.x;
+    const dy = press && last ? last.y - press.y : state.pos.y - state.origin.y;
     const dist = Math.hypot(dx, dy);
+    const dt = press && last ? Math.max(16, last.t - press.t) : 16;
+    const average = (dist / dt) * STEP;
     let dirX = dist > 1 ? dx / dist : 1;
     let dirY = dist > 1 ? dy / dist : 0;
     const swipe = recentSwipe(state.samples);
-    const swipeSpeed = swipe ? swipe.speed : 0;
-    if (swipe && swipeSpeed > 3) {
-      const align = dirX * (swipe.x / swipeSpeed) + dirY * (swipe.y / swipeSpeed);
+    const burst = swipe ? swipe.speed : 0;
+    if (swipe && burst > 3) {
+      const align = dirX * (swipe.x / burst) + dirY * (swipe.y / burst);
       if (align < 0.35) {
-        dirX = swipe.x / swipeSpeed;
-        dirY = swipe.y / swipeSpeed;
+        dirX = swipe.x / burst;
+        dirY = swipe.y / burst;
       }
     }
-    const speed = Math.min(tune.maxSpeed, Math.max(dist * tune.flickPower, swipeSpeed * 0.62));
+    const slipped = dist < 12 * DESIGN_S;
+    const stopped = !swipe && state.samples && state.samples.length >= 3 && dt > 80;
+    let hand = 0;
+    if (!slipped && !stopped) hand = Math.max(burst, average);
+    else if (!slipped && stopped) hand = burst;
+    const gain = tune.flickPower / TUNE_BASE.flickPower;
+    const speed = Math.min(tune.maxSpeed, Math.max(0, hand * gain));
     return { x: dirX * speed, y: dirY * speed, speed, dirX, dirY, dist };
   }
 
@@ -1086,18 +1448,18 @@
     ctx.restore();
   }
 
-  function drawPowerBar(x, y, power) {
+  function drawPowerBar(x, y, power, caption) {
     const width = 86;
     const height = 12;
-    const left = clamp(x - width / 2, 10, VIEW_W - width - 10);
-    const top = clamp(y - height / 2, 18, VIEW_H - height - 10);
     const filled = Math.max(0, Math.min(1, power));
     ctx.save();
-    pathRoundRect(ctx, left, top, width, height, 6);
+    ctx.translate(x, y);
+    if (portraitArena()) ctx.rotate(Math.PI / 2);
+    pathRoundRect(ctx, -width / 2, -height / 2, width, height, 6);
     ctx.fillStyle = "rgba(42, 22, 15, 0.72)";
     ctx.fill();
     if (filled > 0.01) {
-      pathRoundRect(ctx, left + 2, top + 2, Math.max(4, (width - 4) * filled), height - 4, 4);
+      pathRoundRect(ctx, -width / 2 + 2, -height / 2 + 2, Math.max(4, (width - 4) * filled), height - 4, 4);
       ctx.fillStyle = filled > 0.85 ? "#e31c23" : filled > 0.45 ? "#e07a14" : "#f0c14a";
       ctx.fill();
     }
@@ -1105,7 +1467,7 @@
     ctx.fillStyle = "#fffaf0";
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
-    ctx.fillText("蓄力 " + Math.round(filled * 100) + "%", left + width / 2, top - 2);
+    ctx.fillText((caption || "蓄力") + " " + Math.round(filled * 100) + "%", 0, -height / 2 - 2);
     ctx.restore();
   }
 
@@ -1135,9 +1497,9 @@
   }
 
   function aimHint() {
-    return controlMode === "charge"
-      ? "撳實把劍向後拉蓄力（期間唔會郁），放手就按力度向反方向彈出。"
-      : "水平慢推係貼枱「撥」；撳實快手甩開係「彈」。";
+    if (controlMode === "charge") return "撳實把劍向後拉蓄力（期間唔會郁），放手就按力度向反方向彈出。";
+    if (controlMode === "slam") return "撳實向後拉，等起跳條升高再放手。劍會跳過對手，落點壓中先算贏。冷卻完先可以再跳。";
+    return "撥：由撳落到放手，推幾遠、幾快，劍就以呢個速度走。慢推貼枱；快手甩開先會彈起。";
   }
 
   function onUp(event) {
@@ -1151,16 +1513,19 @@
     canvas.classList.remove("grabbing");
     canvas.style.cursor = "";
     const body = state.player.body;
-    const impulse = controlMode === "charge" ? chargeImpulse(state) : flickImpulse(state);
-    const vx = impulse.x;
-    const vy = impulse.y;
-    const speed = impulse.speed;
-    if (controlMode === "charge") {
+    const charging = chargingMode();
+    const impulse = charging ? chargeImpulse(state) : flickImpulse(state);
+    let vx = impulse.x;
+    let vy = impulse.y;
+    let speed = impulse.speed;
+    if (charging) {
       fingerFlash = { pose: handPose(state), until: performance.now() + 420, sprite: fingerFlick, facing: "tail" };
     } else {
       fingerFlash = { pose: flickPointerPose(state), until: performance.now() + 420, sprite: fingerSnap, facing: "forward" };
     }
-    if (speed < tune.minSpeed) {
+    const slamWait = controlMode === "slam" ? (state.player.slamReadyAt || 0) - performance.now() : 0;
+    const slamShort = controlMode === "slam" && ((impulse.power || 0) < 0.42 || impulse.dist < 24 * DESIGN_S);
+    if (slamWait > 0 || slamShort || (controlMode !== "slam" && speed < tune.minSpeed)) {
       Body.setPosition(body, state.origin);
       Body.setAngle(body, state.startAngle);
       Body.setVelocity(body, { x: 0, y: 0 });
@@ -1171,13 +1536,21 @@
       state.player.landedOn = null;
       state.player.slide = null;
       setSwordMask(state.player, true);
-      setStatus(controlMode === "charge" ? "蓄力條而家太低，等佢升高少少再放手。" : "力度唔夠，未彈到。再滑快少少。");
+      if (slamWait > 0) setStatus("重壓冷卻中，仲有 " + (slamWait / 1000).toFixed(1) + " 秒。");
+      else if (slamShort) setStatus("向後拉住蓄力，等條升高再放手先跳得起。");
+      else setStatus(controlMode === "charge" ? "蓄力條而家太低，等佢升高少少再放手。" : "推得太慢或者太近，未撥到。再快少少、遠少少。");
       return;
     }
     Body.setPosition(body, state.origin);
     Body.setAngle(body, state.startAngle);
-    const spin = controlMode === "charge" ? chargeSpin(state, vx, vy, impulse.power || 0) : flickSpin(state, vx, vy);
-    const stroke = controlMode === "charge" ? "flick" : strokeKind(state);
+    let spin = charging ? chargeSpin(state, vx, vy, impulse.power || 0) : flickSpin(state, vx, vy);
+    const stroke = controlMode === "charge" ? "flick" : controlMode === "slam" ? "slam" : strokeKind(state);
+    if (controlMode === "slam") {
+      speed = (impulse.power || 0) * tune.maxSpeed;
+      vx = (impulse.dirX || 1) * speed;
+      vy = (impulse.dirY || 0) * speed;
+      spin = clamp(spin * 0.4, -tune.spinCap * 0.4, tune.spinCap * 0.4);
+    }
     launchSword(state.player, vx, vy, spin, stroke, false, state.anchor);
   }
 
@@ -1225,7 +1598,7 @@
       }
     }
     lastMover = player;
-    const pop = stroke === "swipe" ? { altitude: 0, zVel: 0, airborne: false } : flickPop(speed);
+    const pop = stroke === "swipe" ? { altitude: 0, zVel: 0, airborne: false } : stroke === "slam" ? slamPop(speed) : flickPop(speed);
     setSwordMask(player, !pop.airborne);
     Body.setVelocity(body, { x: vx, y: vy });
     Body.setAngularVelocity(body, spin);
@@ -1236,6 +1609,9 @@
     player.airborne = pop.airborne;
     player.landedOn = null;
     player.slide = null;
+    player.slamSpent = false;
+    player.recoverFrames = 0;
+    if (stroke === "slam") player.slamReadyAt = performance.now() + SLAM_COOLDOWN;
     body.frictionAir = player.stroke === "swipe" ? tableDrag(0.04) : glideAir(speed, pop.airborne);
     phase = "fly";
     quietFrames = 0;
@@ -1247,7 +1623,7 @@
     player.trail = [];
     playLaunch();
     if (playPage) player.lockedId = weaponKey(player.weapon);
-    setStatus(player.stroke === "swipe" ? "撥：貼住枱面推過去。" : "彈：出手離地，撞到會翻。");
+    setStatus(player.stroke === "swipe" ? "撥：貼住枱面推過去。" : player.stroke === "slam" ? "重壓：跳起，落點壓中先算贏。" : "彈：出手離地，撞到會翻。");
     syncHud();
   }
 
@@ -1263,6 +1639,12 @@
     const pop = launchPop(speed);
     const zVel = Math.max(pop.zVel, 1.35 + Math.min(speed, tune.maxSpeed) * 0.08);
     return { altitude: Math.min(5, zVel * 0.4), zVel, airborne: true };
+  }
+
+  function slamPop(speed) {
+    const power = clamp(speed / Math.max(1, tune.maxSpeed), 0.42, 1);
+    const zVel = 8.2 + power * 5.2;
+    return { altitude: Math.min(6, zVel * 0.28), zVel, airborne: true };
   }
 
   function launchPop(speed) {
@@ -1341,6 +1723,15 @@
   }
 
   const AI_PROFILES = {
+    easy: {
+      id: "easy",
+      side: 260,
+      along: 150,
+      alongBase: 8,
+      rangeDiv: 1.2,
+      spinFromSide: 0.0016,
+      spinNoise: 0.1,
+    },
     normal: {
       id: "normal",
       side: 150,
@@ -1360,7 +1751,7 @@
   };
 
   function planCpuShot() {
-    const profile = AI_PROFILES.normal;
+    const profile = aiLevel === "easy" ? AI_PROFILES.easy : AI_PROFILES.normal;
     const from = p2.body.position;
     const foe = p1.body.position;
     const dx = foe.x - from.x;
@@ -1599,11 +1990,12 @@
 
   function cpuStatusLine() {
     if (aiLevel === "hard") return "打電腦 · 困難：會預判落點，再決定撞定疊。";
+    if (aiLevel === "easy") return "打電腦 · 簡單：出手較鬆，適合練習。";
     return "打電腦 · 普通：出手有誤差，適合休閒。";
   }
 
   function setAiLevel(level) {
-    aiLevel = level === "hard" ? "hard" : "normal";
+    aiLevel = level === "hard" ? "hard" : level === "easy" ? "easy" : "normal";
     document.querySelectorAll("[data-ai]").forEach((button) => {
       button.setAttribute("aria-pressed", button.dataset.ai === aiLevel ? "true" : "false");
     });
@@ -1714,15 +2106,28 @@
     return null;
   }
 
-  function swordsFromIds(ids) {
-    return (ids || []).map((id) => {
+  function readOwnedIds() {
+    try {
+      const ids = JSON.parse(sessionStorage.getItem("sword-owned-v1") || "[]");
+      return Array.isArray(ids) ? ids : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function swordsFromIds(ids, owned) {
+    return (ids || []).map((id, index) => {
       const template = templateByType(id);
-      return template ? cloneWeapon(template) : null;
+      if (!template) return null;
+      const weapon = cloneWeapon(template);
+      if (owned && owned[index]) weapon.userWeaponId = owned[index];
+      return weapon;
     }).filter(Boolean);
   }
 
   function applySeatLoadout(player, ids) {
-    const drawn = swordsFromIds(ids);
+    const owned = player.id === onlineSeat ? readOwnedIds() : null;
+    const drawn = swordsFromIds(ids, owned);
     if (!drawn.length) return;
     player.catalog = drawn;
     renderArmory(player);
@@ -1739,9 +2144,10 @@
   }
 
   function beginOnlineFight() {
-    if (!onlineHost() || onlineReady || !onlineDrafts.p1 || !onlineDrafts.p2) return;
-    const left = swordsFromIds(onlineDrafts.p1);
-    const right = swordsFromIds(onlineDrafts.p2);
+    if (!onlineHost() || onlineReady || fightOpening || !onlineDrafts.p1 || !onlineDrafts.p2) return;
+    const mine = readOwnedIds();
+    const left = swordsFromIds(onlineDrafts.p1, onlineSeat === "p1" ? mine : null);
+    const right = swordsFromIds(onlineDrafts.p2, onlineSeat === "p2" ? mine : null);
     if (left.length < 3 || right.length < 3) return;
     p1.catalog = left;
     p2.catalog = right;
@@ -1749,11 +2155,15 @@
     renderArmory(p2);
     arm(p1, left[0]);
     arm(p2, right[0]);
-    onlineReady = true;
-    current = p1;
-    phase = "aim";
-    onlinePush(onlineSetup());
-    setStatus("兩邊都準備好。輪到玩家一。");
+    fightOpening = true;
+    chargeMatchDurability(() => {
+      fightOpening = false;
+      onlineReady = true;
+      current = p1;
+      phase = "aim";
+      onlinePush(onlineSetup());
+      setStatus(withFarewell("兩邊都準備好。輪到玩家一。"));
+    });
   }
 
   function defeatedIndexes(player) {
@@ -1797,12 +2207,21 @@
       locked: { p1: lockedIndex(p1), p2: lockedIndex(p2) },
       bodies: { p1: pack(p1), p2: pack(p2) },
       lastLoser: lastLoser ? lastLoser.id : "",
-      status: statusEl.textContent,
-      result: resultBox.hidden ? null : {
+      status: statusEl ? statusEl.textContent : "",
+      result: matchOver && resultBox && !resultBox.hidden ? {
         title: document.getElementById("result-title").textContent,
         detail: document.getElementById("result-detail").textContent,
         again: againBtn.textContent,
-      },
+      } : null,
+      pace: (() => {
+        const box = document.getElementById("pace-banner");
+        if (!box || box.hidden) return null;
+        return {
+          title: document.getElementById("pace-title").textContent,
+          detail: document.getElementById("pace-detail").textContent,
+          ms: paceHold,
+        };
+      })(),
     };
   }
 
@@ -1822,6 +2241,7 @@
   function applyOnlineEquip(player, index) {
     const weapon = weaponList(player)[index];
     if (!weapon || (player.weapon && weaponKey(player.weapon) === weaponKey(weapon))) return;
+    if (phase === "result") return;
     if (phase === "aim") arm(player, weapon);
     else player.weapon = weapon;
   }
@@ -1851,16 +2271,27 @@
     if (message.lastLoser === "p1" || message.lastLoser === "p2") lastLoser = message.lastLoser === "p2" ? p2 : p1;
     applyOnlineBody(p1, message.bodies.p1);
     applyOnlineBody(p2, message.bodies.p2);
-    if (message.result) {
-      if (resultBox.hidden) {
-        document.getElementById("result-title").textContent = message.result.title;
-        document.getElementById("result-detail").textContent = message.result.detail;
-        againBtn.textContent = message.result.again;
-        resultBox.hidden = false;
-        paintResultActions(matchOver);
+    if (message.pace && !message.matchOver) {
+      resultBox.hidden = true;
+      if (paceQueued) {
+        paceQueued = false;
+        nextRound(true);
+      } else {
+        showPace(message.pace.title, message.pace.detail, (Number(message.pace.ms) || 1200) + 800);
       }
+    } else if (message.result && message.matchOver) {
+      paceQueued = false;
+      hidePace();
+      document.getElementById("result-title").textContent = message.result.title;
+      document.getElementById("result-detail").textContent = message.result.detail;
+      againBtn.textContent = message.result.again || "再戰一局";
+      resultBox.hidden = false;
+      paintResultActions(true);
     } else if (!resultBox.hidden) {
       resultBox.hidden = true;
+      hidePace();
+    } else {
+      hidePace();
     }
     if (message.status) setStatus(message.status);
     onlineWait = false;
@@ -1883,13 +2314,18 @@
       return;
     }
     if (message.type === "setup" && onlineSeat === "p2") {
+      if (onlineReady || fightOpening || hasDeductedDurability) return;
       if (message.terrain) applyTerrain(message.terrain);
       applyOnlineLoadout(message.p1, message.p2);
-      onlineReady = true;
-      current = p1;
-      phase = "aim";
-      setStatus("兩邊都準備好。輪到玩家一。");
-      syncHud();
+      fightOpening = true;
+      chargeMatchDurability(() => {
+        fightOpening = false;
+        onlineReady = true;
+        current = p1;
+        phase = "aim";
+        setStatus(withFarewell("兩邊都準備好。輪到玩家一。"));
+        syncHud();
+      });
       return;
     }
     if (message.type === "attack") {
@@ -1909,9 +2345,9 @@
       if (weapon) selectWeapon(player, weapon, true);
       return;
     }
-    if (message.type === "next" && phase === "result") {
-      if (message.seat === onlineSeat) return;
-      nextRound(true);
+    if (message.type === "next" && message.seat !== onlineSeat) {
+      if (phase === "result") nextRound(true);
+      else if (phase === "fly" || onlineAnim) paceQueued = true;
       return;
     }
     if (message.type === "reset" && phase === "aim") {
@@ -2081,6 +2517,7 @@
       return;
     }
     if (status === "CHANNEL_ERROR") {
+      hidePace();
       setStatus("Supabase：頻道錯誤。請檢查 SUPABASE_URL 同 SUPABASE_ANON_KEY。");
       return;
     }
@@ -2092,6 +2529,7 @@
       return;
     }
     if (status === "CLOSED") {
+      hidePace();
       setStatus(onlineReady ? "同房間斷咗線。請兩邊再入房。" : "Supabase：頻道已關閉。");
     }
   }
@@ -2111,7 +2549,7 @@
       try { onlineChannel.unsubscribe(); } catch (error) {}
       onlineChannel = null;
     }
-    const channel = supabaseClient.channel("room-" + roomCode, {
+    const channel = supabaseClient.channel("room-v" + String(window.APP_VERSION || "0").replace(/[^0-9A-Za-z]+/g, "-") + "-" + roomCode, {
       config: {
         broadcast: { self: false },
         presence: { key: onlineSeat },
@@ -2136,6 +2574,7 @@
   }
 
   function applyMatchMode(mode) {
+    hidePace();
     if (drag) {
       setStatus("放手先再轉對戰模式。");
       return;
@@ -2259,7 +2698,7 @@
         stableVerdict = verdict;
         stableCount = 1;
       }
-      if (stableCount >= tune.stableNeed) winRound(verdict);
+      if (stableCount >= tune.stableNeed) confirmWin(verdict);
       return;
     }
     stableVerdict = null;
@@ -2280,7 +2719,7 @@
     if (!swordsCover(p1, p2)) return;
     if (!p1.landedOn && !p2.landedOn) claimSettledCover();
     const verdict = evaluate();
-    if (verdict && verdict !== "tie") winRound(verdict);
+    if (verdict && verdict !== "tie") confirmWin(verdict);
   }
 
   function stepAltitude() {
@@ -2299,7 +2738,7 @@
       player.altitude += player.zVel;
       const overlap = other.body ? solidOverlap(player.body, other.body) : 0;
       const covering = overlap > coverNeed();
-      const fallingOnto = player.airborne && covering && player.zVel <= 0 && player.altitude <= other.altitude + tune.stackH;
+      const fallingOnto = player.stroke !== "slam" && player.airborne && covering && player.zVel <= 0 && player.altitude <= other.altitude + tune.stackH;
       const lift = contactLift(player, other);
       if (fallingOnto) {
         player.altitude = other.altitude + lift;
@@ -2319,12 +2758,16 @@
       } else if (player.altitude <= 0) {
         if (player.landedOn && !covering) markSlip(player, player.landedOn, overlap);
         const impact = -player.zVel;
-        player.altitude = 0;
-        player.zVel = !covering && impact > 2.6 ? impact * 0.18 : 0;
-        player.airborne = false;
-        player.landedOn = null;
-        player.slide = null;
-        setSwordMask(player, !(covering && player.body.speed < 2.6));
+        if (player.stroke === "slam" && !player.slamSpent && player.airborne && impact > 0.35) {
+          resolveSlamLanding(player, other, impact);
+        } else {
+          player.altitude = 0;
+          player.zVel = !covering && impact > 2.6 ? impact * 0.18 : 0;
+          player.airborne = false;
+          player.landedOn = null;
+          player.slide = null;
+          setSwordMask(player, !(covering && player.body.speed < 2.6));
+        }
       } else {
         if (player.landedOn && !covering) markSlip(player, player.landedOn, overlap);
         if (!covering) player.landedOn = null;
@@ -2337,8 +2780,86 @@
         : player.stroke === "swipe" && onTable
           ? swipeDrag
           : glideAir(player.body.speed, !onTable);
+      if (player.recoverFrames > 0) {
+        player.recoverFrames -= 1;
+        player.body.frictionAir = Math.min(0.28, player.body.frictionAir + 0.08);
+      }
       if (!onTable) Sleeping.set(player.body, false);
     }
+  }
+
+  function slamContact(player, other) {
+    const overlap = solidOverlap(player.body, other.body);
+    const need = coverNeed();
+    const dx = player.body.position.x - other.body.position.x;
+    const dy = player.body.position.y - other.body.position.y;
+    const dist = Math.hypot(dx, dy);
+    const reach = bodyReach(player) + bodyReach(other);
+    if (overlap >= need * 0.7 || (overlap >= need * 0.28 && dist < reach * 0.72)) return "hit";
+    if (overlap > need * 0.08 || dist < reach * 0.92) return "edge";
+    return "miss";
+  }
+
+  function bodyReach(player) {
+    const half = player.weapon && player.weapon.hitHalf;
+    if (!half) return 70 * DESIGN_S;
+    return Math.max(half.x, half.y);
+  }
+
+  function pushApart(player, other, keep) {
+    const dx = player.body.position.x - other.body.position.x;
+    const dy = player.body.position.y - other.body.position.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const speed = Math.hypot(player.body.velocity.x, player.body.velocity.y);
+    const kick = Math.max(2.4 * DESIGN_S, speed * 0.35);
+    return {
+      x: (dx / dist) * kick + player.body.velocity.x * keep * 0.2,
+      y: (dy / dist) * kick + player.body.velocity.y * keep * 0.2,
+    };
+  }
+
+  function resolveSlamLanding(player, other, impact) {
+    player.slamSpent = true;
+    player.altitude = 0;
+    player.airborne = false;
+    const kind = other && other.body ? slamContact(player, other) : "miss";
+    if (kind === "hit") {
+      const lift = contactLift(player, other);
+      player.landedOn = other;
+      player.altitude = other.altitude + lift;
+      player.zVel = 0;
+      player.recoverFrames = 0;
+      trackSlide(player, other, solidOverlap(player.body, other.body));
+      setSwordMask(player, false);
+      setSwordMask(other, false);
+      shake = Math.max(shake || 0, 7);
+      rings.push({ x: player.body.position.x, y: player.body.position.y, r: 16, life: 1 });
+      setStatus(player.name + "重壓壓實" + other.name + "。");
+      return;
+    }
+    player.landedOn = null;
+    player.slide = null;
+    if (kind === "edge") {
+      player.zVel = Math.min(3.2, impact * 0.34);
+      player.airborne = player.zVel > 0.8;
+      player.altitude = player.airborne ? 0.2 : 0;
+      player.recoverFrames = 16;
+      Body.setVelocity(player.body, pushApart(player, other, 0.55));
+      Body.setAngularVelocity(player.body, player.body.angularVelocity * 0.35);
+      setSwordMask(player, true);
+      setStatus(player.name + "重壓只掂到邊，彈開咗。");
+      return;
+    }
+    player.zVel = impact > 3.2 ? Math.min(1.6, impact * 0.12) : 0;
+    player.airborne = player.zVel > 0.8;
+    player.recoverFrames = 22;
+    Body.setVelocity(player.body, {
+      x: player.body.velocity.x * 0.42,
+      y: player.body.velocity.y * 0.42,
+    });
+    Body.setAngularVelocity(player.body, player.body.angularVelocity * 0.25);
+    setSwordMask(player, true);
+    setStatus(player.name + "重壓落空，要抖一抖。");
   }
 
   function stackGrip(player, other, overlap) {
@@ -2607,6 +3128,54 @@
     return area;
   }
 
+  function polygonStats(points) {
+    let acc = 0;
+    let sx = 0;
+    let sy = 0;
+    for (let i = 0; i < points.length; i += 1) {
+      const point = points[i];
+      const next = points[(i + 1) % points.length];
+      const cross = point.x * next.y - next.x * point.y;
+      acc += cross;
+      sx += (point.x + next.x) * cross;
+      sy += (point.y + next.y) * cross;
+    }
+    if (Math.abs(acc) < 1e-3) return null;
+    return { area: Math.abs(acc) * 0.5, x: sx / (3 * acc), y: sy / (3 * acc) };
+  }
+
+  function overlapCenter(a, b) {
+    let area = 0;
+    let cx = 0;
+    let cy = 0;
+    for (const up of childParts(a)) {
+      for (const low of childParts(b)) {
+        if (up.bounds.max.x < low.bounds.min.x || low.bounds.max.x < up.bounds.min.x) continue;
+        if (up.bounds.max.y < low.bounds.min.y || low.bounds.max.y < up.bounds.min.y) continue;
+        let subject = up.vertices.map((vertex) => ({ x: vertex.x, y: vertex.y }));
+        const clip = low.vertices;
+        let missed = false;
+        for (let i = 0; i < clip.length; i += 1) {
+          subject = clipQuad(subject, clip[i], clip[(i + 1) % clip.length]);
+          if (subject.length < 3) {
+            missed = true;
+            break;
+          }
+        }
+        if (missed) continue;
+        const stats = polygonStats(subject);
+        if (!stats) continue;
+        area += stats.area;
+        cx += stats.x * stats.area;
+        cy += stats.y * stats.area;
+      }
+    }
+    if (area < 1) {
+      return { x: (a.position.x + b.position.x) / 2, y: (a.position.y + b.position.y) / 2 };
+    }
+    return { x: cx / area, y: cy / area };
+  }
+
   function swordsCover(upper, lower) {
     if (!upper.body || !lower.body) return false;
     return solidOverlap(upper.body, lower.body) > coverNeed();
@@ -2644,18 +3213,8 @@
       matchOver = winner.score >= SETS_TO_MATCH;
     }
     seriesStep = matchOver ? "match" : tookSet ? "set" : "duel";
-    let scrapped = null;
-    if (playPage && lostWeapon) {
-      scrapWeapon(loser);
-      if (isLostWeapon(loser, weaponKey(lostWeapon))) {
-        scrapped = lostWeapon;
-        const next = availableWeapons(loser)[0];
-        if (next) loser.weapon = next;
-      }
-      p1.lockedId = null;
-      p2.lockedId = null;
-    }
-    const lostName = lostWeapon ? lostWeapon.name : "";
+    const scrapped = playPage && lostWeapon ? lostWeapon : null;
+    const lostName = lostWeapon ? shelfLabel(weaponList(loser), lostWeapon) : "";
     const found = winner.loot.find((item) => item.name === lostName);
     if (found) found.count += 1;
     else winner.loot.push({ name: lostName, tint: lostWeapon ? lostWeapon.tint : winner.color, count: 1 });
@@ -2673,34 +3232,49 @@
       });
     }
     const sets = p1.score + " ： " + p2.score;
-    if (matchOver) {
+    if (tookSet && playPage && !matchOver) {
+      p1.defeated = new Set();
+      p2.defeated = new Set();
+    }
+    if (playPage && !matchOver) {
+      resultBox.hidden = true;
+      const title = tookSet ? winner.name + "贏咗第 " + winner.score + " 局" : winner.name + "贏咗呢場";
+      const detail = tookSet
+        ? "局數 " + sets + "。"
+        : (scrapped ? shelfLabel(weaponList(loser), scrapped) + "呢局禁用。場數 " + winner.points + " / 3。" : "場數 " + winner.points + " / 3。");
+      setStatus(title + "。" + detail);
+      const hold = tookSet ? 1800 : 1200;
+      showPace(title, detail, hold + (matchMode === "online" ? 720 : 0));
+      paceHold = hold;
+    } else if (matchOver) {
+      hidePace();
       const loot = winner.loot.length
         ? "戰利品：" + winner.loot.map((item) => (item.count > 1 ? item.name + "×" + item.count : item.name)).join("、") + "。"
         : "";
       document.getElementById("result-title").textContent = winner.name + "贏晒";
       document.getElementById("result-detail").textContent = "三局兩勝，先贏兩局。局數 " + sets + "。" + loot;
-      againBtn.textContent = "再嚟過";
+      againBtn.textContent = playPage ? "再戰一局" : "再嚟過";
       setStatus(winner.name + "贏晒。三局兩勝，先贏兩局。局數 " + sets + "。");
-    } else if (tookSet) {
-      document.getElementById("result-title").textContent = winner.name + "贏咗呢一局";
-      document.getElementById("result-detail").textContent = "呢局三把武器都疊贏。局數 " + sets + "。下一局可以再揀劍。";
-      againBtn.textContent = "下一局";
-      setStatus(winner.name + "贏咗呢一局。局數 " + sets + "。");
+      resultBox.hidden = false;
+      paintResultActions(true);
     } else {
-      document.getElementById("result-title").textContent = winner.name + " " + winner.points + " / 3";
-      document.getElementById("result-detail").textContent = "疊咗喺" + loser.name + "上面。呢局要先疊贏對方三把武器。";
-      againBtn.textContent = "下一場";
-      if (playPage && scrapped) {
-        setStatus(shelfLabel(weaponList(loser), scrapped) + "呢局禁用。" + winner.name + "場數 " + winner.points + " / 3。");
-      } else {
-        setStatus(winner.name + "場數 " + winner.points + " / 3。");
-      }
+      hidePace();
+      document.getElementById("result-title").textContent = tookSet ? winner.name + "贏咗呢一局" : winner.name + " " + winner.points + " / 3";
+      document.getElementById("result-detail").textContent = tookSet
+        ? "呢局三把武器都疊贏。局數 " + sets + "。下一局可以再揀劍。"
+        : "疊咗喺" + loser.name + "上面。呢局要先疊贏對方三把武器。";
+      againBtn.textContent = tookSet ? "下一局" : "下一場";
+      setStatus(tookSet ? winner.name + "贏咗呢一局。局數 " + sets + "。" : winner.name + "場數 " + winner.points + " / 3。");
+      resultBox.hidden = false;
+      paintResultActions(false);
     }
-    resultBox.hidden = false;
-    paintResultActions(matchOver);
     playWin();
     syncHud();
     finishOnlineShot(true, winner.id);
+    if (matchOver) {
+      if (playPage) document.body.dataset.match = "over";
+      if (window.SwordVersion) window.SwordVersion.onSettle();
+    }
   }
 
   function paintResultActions(finished) {
@@ -2710,11 +3284,57 @@
     }
     const replay = document.getElementById("replay-btn");
     const home = document.getElementById("home-btn");
-    againBtn.hidden = !!finished;
-    if (replay) replay.hidden = !!finished;
+    againBtn.hidden = !finished;
+    againBtn.textContent = "再戰一局";
+    if (replay) replay.hidden = true;
     if (home) home.hidden = false;
-    const focusTarget = finished && home ? home : againBtn;
-    focusTarget.focus();
+    if (finished) againBtn.focus();
+  }
+
+  function hidePace() {
+    if (paceTimer) {
+      window.clearTimeout(paceTimer);
+      paceTimer = 0;
+    }
+    paceDeadline = 0;
+    paceHold = 0;
+    paceQueued = false;
+    const box = document.getElementById("pace-banner");
+    if (box) box.hidden = true;
+  }
+
+  function armPace() {
+    if (paceTimer) {
+      window.clearTimeout(paceTimer);
+      paceTimer = 0;
+    }
+    if (!paceDeadline || phase !== "result" || matchOver) return;
+    if (pauseBox && !pauseBox.hidden) {
+      paceTimer = window.setTimeout(armPace, 200);
+      return;
+    }
+    const wait = paceDeadline - Date.now();
+    if (wait > 0) {
+      paceTimer = window.setTimeout(armPace, wait);
+      return;
+    }
+    paceDeadline = 0;
+    nextRound();
+  }
+
+  function showPace(title, detail, ms) {
+    hidePace();
+    const box = document.getElementById("pace-banner");
+    const titleEl = document.getElementById("pace-title");
+    const detailEl = document.getElementById("pace-detail");
+    if (!box || !titleEl || !detailEl) return;
+    titleEl.textContent = title;
+    detailEl.textContent = detail;
+    box.hidden = false;
+    if (ms > 0) {
+      paceDeadline = Date.now() + ms;
+      armPace();
+    }
   }
 
   function setTurn(player) {
@@ -2729,7 +3349,63 @@
     if (isCpu(player) && intro.hidden) beginCpuTurn();
   }
 
-  function startMatch() {
+  function withFarewell(line) {
+    return durabilityFarewell ? durabilityFarewell + "。" + line : line;
+  }
+
+  function localOwnedIds() {
+    const seen = {};
+    const ids = [];
+    const collect = (player) => {
+      weaponList(player).forEach((weapon) => {
+        if (!weapon || !weapon.userWeaponId || seen[weapon.userWeaponId]) return;
+        seen[weapon.userWeaponId] = true;
+        ids.push(weapon.userWeaponId);
+      });
+    };
+    if (matchMode === "online") {
+      const player = onlineSeat === "p2" ? p2 : p1;
+      const owned = readOwnedIds();
+      weaponList(player).forEach((weapon, index) => {
+        if (weapon && owned[index] && !weapon.userWeaponId) weapon.userWeaponId = owned[index];
+      });
+      collect(player);
+      return ids;
+    }
+    players.forEach(collect);
+    return ids;
+  }
+
+  function chargeMatchDurability(done) {
+    if (!playPage || hasDeductedDurability) {
+      done();
+      return;
+    }
+    if (durabilityOpening) return;
+    const ids = localOwnedIds();
+    if (!ids.length || !window.WeaponDurability) {
+      hasDeductedDurability = true;
+      done();
+      return;
+    }
+    durabilityOpening = true;
+    setStatus("正在確認武器耐久。");
+    Promise.all(ids.map((id) => window.WeaponDurability.deductWeaponDurability(id))).then((rows) => {
+      hasDeductedDurability = true;
+      durabilityOpening = false;
+      if ((rows || []).some((row) => row && Number(row.current_durability) <= 0)) {
+        durabilityFarewell = "最後一點耐久已消耗，本場結束後武器將損壞";
+      }
+      done();
+    }).catch(() => {
+      durabilityOpening = false;
+      try { sessionStorage.setItem("sword-armory-note", "武器已損壞或無法使用，請重新選擇"); } catch (error) {}
+      window.location.href = "index.html";
+    });
+  }
+
+  function openFirstRound() {
+    resetHitstop();
     intro.hidden = true;
     started = true;
     startBtn.textContent = "繼續玩";
@@ -2737,19 +3413,35 @@
     playUi();
     if (phase === "intro") {
       setTurn(p1);
-      setStatus(matchMode === "cpu" ? "單人打電腦。輪到你。" + aimHint() : matchMode === "online" ? "線上房 " + (roomCode || "----") + "。等對手入房。" : "輪到" + current.name + "。" + aimHint());
+      const line = matchMode === "cpu" ? "單人打電腦。輪到你。" + aimHint() : matchMode === "online" ? "線上房 " + (roomCode || "----") + "。等對手入房。" : "輪到" + current.name + "。" + aimHint();
+      setStatus(withFarewell(line));
       return;
     }
     syncHud();
-    if (phase === "aim") setStatus("輪到" + current.name + "。" + aimHint());
+    if (phase === "aim") setStatus(withFarewell("輪到" + current.name + "。" + aimHint()));
+  }
+
+  function startMatch() {
+    hidePace();
+    const opening = !started || phase === "intro";
+    if (playPage) document.body.dataset.match = "live";
+    if (opening && playPage && matchMode !== "online") {
+      chargeMatchDurability(openFirstRound);
+      return;
+    }
+    openFirstRound();
   }
 
   function nextRound(remote) {
+    if (phase !== "result") return;
+    resetHitstop();
+    hidePace();
     if (matchMode === "online" && onlineToken && !remote) {
       onlinePush({ type: "next", seat: onlineSeat });
     }
     resultBox.hidden = true;
     const step = seriesStep;
+    if (playPage && step === "match") document.body.dataset.match = "live";
     if (step === "match") {
       p1.score = 0;
       p2.score = 0;
@@ -2762,14 +3454,16 @@
     if (playPage && step !== "duel") {
       p1.defeated = new Set();
       p2.defeated = new Set();
+    } else if (playPage && lastLoser) {
+      scrapWeapon(lastLoser);
     }
     if (playPage) {
       p1.lockedId = null;
       p2.lockedId = null;
     }
     seriesStep = "duel";
-    arm(p1, p1.weapon);
-    arm(p2, p2.weapon);
+    arm(p1, deployableWeapon(p1));
+    arm(p2, deployableWeapon(p2));
     setTurn(lastLoser || p1);
     playUi();
     const lead = step === "match" ? "新一場比賽。武器庫重置。" : step === "set" ? "新一局。三把劍可以再揀。" : "下一場。";
@@ -2792,10 +3486,18 @@
     return player.catalog.concat(player.custom ? [player.custom] : []);
   }
 
+  function displayWeaponName(weapon) {
+    const kind = weapon.kindName || weapon.name || "武器";
+    const nick = weapon.customName && String(weapon.customName).trim();
+    if (!nick) return kind;
+    return nick + " (" + kind + ")";
+  }
+
   function shelfLabel(list, weapon) {
+    const label = displayWeaponName(weapon);
     const same = list.filter((item) => item.id === weapon.id);
-    if (same.length < 2) return weapon.name;
-    return weapon.name + " " + (same.indexOf(weapon) + 1);
+    if (same.length < 2) return label;
+    return label + " " + (same.indexOf(weapon) + 1);
   }
 
   function isLostWeapon(player, weaponId) {
@@ -2808,13 +3510,60 @@
     player.defeated.add(weaponKey(player.weapon));
   }
 
+  function isSealedWeapon(weapon) {
+    if (window.WeaponDurability) return !window.WeaponDurability.canDeployWeapon(weapon);
+    if (!weapon) return false;
+    if (weapon.status === "broken") return true;
+    return typeof weapon.currentDurability === "number" && weapon.currentDurability <= 0;
+  }
+
+  function deployableWeapon(player) {
+    const weapon = player.weapon;
+    if (weapon && !isSealedWeapon(weapon) && !(playPage && isLostWeapon(player, weaponKey(weapon)))) return weapon;
+    return availableWeapons(player)[0] || weapon;
+  }
+
   function availableWeapons(player) {
     const seen = new Set();
     return weaponList(player).filter((weapon) => {
       const key = weaponKey(weapon);
-      if (!weapon || !key || seen.has(key) || isLostWeapon(player, key)) return false;
+      if (!weapon || !key || seen.has(key) || isLostWeapon(player, key) || isSealedWeapon(weapon)) return false;
       seen.add(key);
       return true;
+    });
+  }
+
+  function applyOwnedWeapons(rows) {
+    const byCode = {};
+    const byId = {};
+    (rows || []).forEach((row) => {
+      const code = row.weapons && row.weapons.code;
+      if (code) byCode[code] = row;
+      if (row.id) byId[row.id] = row;
+    });
+    const stampName = (weapon, row) => {
+      weapon.customName = row.custom_name ? String(row.custom_name).trim() : "";
+      weapon.kindName = (row.weapons && row.weapons.name) || weapon.kindName || weapon.name;
+    };
+    players.forEach((player) => {
+      weaponList(player).forEach((weapon) => {
+        if (weapon.userWeaponId) {
+          const named = byId[weapon.userWeaponId];
+          if (named) stampName(weapon, named);
+          return;
+        }
+        const row = byCode[weapon.id];
+        if (!row) return;
+        weapon.userWeaponId = row.id;
+        stampName(weapon, row);
+        weapon.currentDurability = row.current_durability;
+        weapon.status = row.status;
+      });
+      renderArmory(player);
+      if (player.weapon && isSealedWeapon(player.weapon) && phase !== "fly") {
+        const next = availableWeapons(player)[0];
+        if (next) arm(player, next);
+      }
     });
   }
 
@@ -2846,6 +3595,10 @@
   }
 
   function selectWeapon(player, weapon, remote) {
+    if (isSealedWeapon(weapon)) {
+      if (!remote) setStatus(shelfLabel(weaponList(player), weapon) + "已損壞，唔可以出戰。");
+      return false;
+    }
     if (isLostWeapon(player, weaponKey(weapon))) {
       if (!remote) setStatus(shelfLabel(weaponList(player), weapon) + "報廢咗，唔可以再揀。");
       return false;
@@ -2937,6 +3690,7 @@
   }
 
   function clearCabinet() {
+    hidePace();
     for (const player of players) {
       player.score = 0;
       player.points = 0;
@@ -3013,6 +3767,10 @@
       button.type = "button";
       button.className = "weapon";
       button.dataset.weapon = weaponKey(weapon);
+      if (isSealedWeapon(weapon)) {
+        button.classList.add("is-broken");
+        button.setAttribute("aria-disabled", "true");
+      }
       const icon = document.createElement("canvas");
       icon.width = 86;
       icon.height = 32;
@@ -3068,7 +3826,7 @@
     const weapon = current && current.weapon;
     const name = document.getElementById("forge-name");
     if (!weapon || !name) return;
-    name.textContent = current.name + " · " + weapon.name;
+    name.textContent = current.name + " · " + displayWeaponName(weapon);
     const mass = document.getElementById("forge-mass");
     const friction = document.getElementById("forge-friction");
     const hit = document.getElementById("forge-hit");
@@ -3172,7 +3930,22 @@
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
     startBtn.addEventListener("click", startMatch);
-    againBtn.addEventListener("click", nextRound);
+    againBtn.addEventListener("click", () => {
+      if (playPage && matchOver) {
+        hidePace();
+        window.location.reload();
+        return;
+      }
+      nextRound();
+    });
+    const paceBanner = document.getElementById("pace-banner");
+    if (paceBanner) paceBanner.addEventListener("click", () => {
+      if (phase === "result" && !matchOver) nextRound();
+    });
+    document.querySelectorAll('a[href="index.html"]').forEach((link) => {
+      link.addEventListener("click", hidePace);
+    });
+    window.addEventListener("pagehide", hidePace);
     if (helpBtn) {
       helpBtn.addEventListener("click", () => {
         if (pauseBox) pauseBox.hidden = true;
@@ -3190,6 +3963,7 @@
     if (clearBtn) clearBtn.addEventListener("click", clearCabinet);
     const flickBtn = document.getElementById("mode-flick");
     const chargeBtn = document.getElementById("mode-charge");
+    const slamBtn = document.getElementById("mode-slam");
     if (flickBtn && chargeBtn) {
       const setControlMode = (mode) => {
         if (drag) {
@@ -3199,10 +3973,30 @@
         controlMode = mode;
         flickBtn.setAttribute("aria-pressed", mode === "flick" ? "true" : "false");
         chargeBtn.setAttribute("aria-pressed", mode === "charge" ? "true" : "false");
+        if (slamBtn) slamBtn.setAttribute("aria-pressed", mode === "slam" ? "true" : "false");
         if (phase === "aim" && intro.hidden) setStatus("輪到" + current.name + "。" + aimHint());
       };
       flickBtn.addEventListener("click", () => setControlMode("flick"));
       chargeBtn.addEventListener("click", () => setControlMode("charge"));
+      if (slamBtn) slamBtn.addEventListener("click", () => setControlMode("slam"));
+    }
+    const slowmoInput = document.getElementById("slowmo-zoom");
+    const slowmoLabel = document.querySelector(".slowmo-toggle");
+    if (slowmoInput) {
+      slowmoInput.checked = enableHitstopZoom;
+      const keepClick = (event) => event.stopPropagation();
+      slowmoInput.addEventListener("pointerdown", keepClick);
+      slowmoInput.addEventListener("click", keepClick);
+      if (slowmoLabel) {
+        slowmoLabel.addEventListener("pointerdown", keepClick);
+        slowmoLabel.addEventListener("click", keepClick);
+      }
+      slowmoInput.addEventListener("change", (event) => {
+        event.stopPropagation();
+        enableHitstopZoom = slowmoInput.checked;
+        try { localStorage.setItem(SLOWMO_KEY, slowmoInput.checked ? "1" : "0"); } catch (error) { /* keep the memory setting */ }
+        if (!slowmoInput.checked && hitstop) finishHitstop();
+      });
     }
     const duoBtn = document.getElementById("match-duo");
     const cpuBtn = document.getElementById("match-cpu");
@@ -3226,6 +4020,7 @@
     }
     if (replayBtn) {
       replayBtn.addEventListener("click", () => {
+        hidePace();
         window.location.reload();
       });
     }
@@ -3238,17 +4033,30 @@
       }
       if (exitFullscreenBtn) exitFullscreenBtn.hidden = !on;
     };
+    let nativeFullscreenOn = false;
     const nativeFullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
     const enterNativeFullscreen = () => {
       const el = document.documentElement;
       const req = el.requestFullscreen || el.webkitRequestFullscreen;
-      if (!req) return;
+      if (!req || document.fullscreenEnabled === false) return false;
       try {
         const pending = req.call(el);
-        if (pending && typeof pending.catch === "function") pending.catch(() => {});
-      } catch (error) {}
+        if (pending && typeof pending.then === "function") {
+          pending.then(() => {
+            nativeFullscreenOn = true;
+          }).catch(() => {
+            if (document.body.classList.contains("is-fullscreen")) {
+              setStatus("Safari 唔准收起瀏覽器列。加到主畫面再開先係全螢幕。");
+            }
+          });
+        }
+        return true;
+      } catch (error) {
+        return false;
+      }
     };
     const leaveNativeFullscreen = () => {
+      nativeFullscreenOn = false;
       if (!nativeFullscreenElement()) return;
       const exit = document.exitFullscreen || document.webkitExitFullscreen;
       if (!exit) return;
@@ -3260,15 +4068,21 @@
     const setPlayFullscreen = (on) => {
       document.body.classList.toggle("is-fullscreen", !!on);
       paintFullscreen(!!on);
-      if (on) enterNativeFullscreen();
-      else leaveNativeFullscreen();
+      if (on) {
+        if (!enterNativeFullscreen()) setStatus("Safari 唔准收起瀏覽器列。加到主畫面再開先係全螢幕。");
+      } else leaveNativeFullscreen();
       fitCanvas();
       window.requestAnimationFrame(fitCanvas);
     };
     if (fullscreenBtn) fullscreenBtn.addEventListener("click", () => setPlayFullscreen(!document.body.classList.contains("is-fullscreen")));
     if (exitFullscreenBtn) exitFullscreenBtn.addEventListener("click", () => setPlayFullscreen(false));
     const syncNativeFullscreen = () => {
-      if (nativeFullscreenElement()) return;
+      if (nativeFullscreenElement()) {
+        nativeFullscreenOn = true;
+        return;
+      }
+      if (!nativeFullscreenOn) return;
+      nativeFullscreenOn = false;
       if (!document.body.classList.contains("is-fullscreen")) return;
       document.body.classList.remove("is-fullscreen");
       paintFullscreen(false);
@@ -3323,6 +4137,9 @@
       altitude: 0,
       zVel: 0,
       airborne: false,
+      slamReadyAt: 0,
+      slamSpent: false,
+      recoverFrames: 0,
       landedOn: null,
       score: 0,
       points: 0,
@@ -3573,8 +4390,16 @@
     return !!half && Math.abs(localX) <= half.x + extraX && Math.abs(localY) <= half.y + extraY;
   }
 
+  function refreshSlamButton() {
+    const btn = document.getElementById("mode-slam");
+    if (!btn || !current) return;
+    const left = (current.slamReadyAt || 0) - performance.now();
+    const label = left > 0 ? "重壓 " + (left / 1000).toFixed(1) : "重壓";
+    if (btn.textContent !== label) btn.textContent = label;
+  }
+
   function touchChargeEvent(event) {
-    if (controlMode !== "charge" || !event) return false;
+    if (!chargingMode() || !event) return false;
     if (event.pointerType === "touch") return true;
     if (event.pointerType === "mouse" || event.pointerType === "pen") return false;
     return window.matchMedia("(pointer: coarse)").matches;
@@ -3583,6 +4408,11 @@
   function touchHitPad() {
     const rect = canvas.getBoundingClientRect();
     const reach = 40;
+    if (portraitArena()) {
+      const sx = rect.width > 0 ? canvas.width / rect.width : 1;
+      const sy = rect.height > 0 ? canvas.height / rect.height : 1;
+      return { x: reach * sy, y: reach * sx };
+    }
     return {
       x: rect.width > 0 ? (reach * VIEW_W) / rect.width : reach,
       y: rect.height > 0 ? (reach * VIEW_H) / rect.height : reach,
@@ -3784,9 +4614,9 @@
     });
   }
 
-  function loadWeaponsDatabase() {
-    Object.keys(weaponsDatabase).forEach((key) => {
-      const record = weaponsDatabase[key];
+  function loadweaponsdatabase() {
+    Object.keys(weaponsdatabase).forEach((key) => {
+      const record = weaponsdatabase[key];
       const image = new Image();
       image.onload = () => {
         const weapon = weaponFromSprite(record, image);
@@ -3798,7 +4628,7 @@
   }
 
   function pickThreeWeaponIds() {
-    const pool = ["guan", "jian", "ji", "dadao", "snake"];
+    const pool = ["snake", "axe", "ji", "bident", "jian", "spear", "rapier"];
     for (let i = pool.length - 1; i > 0; i -= 1) {
       const swap = Math.floor(Math.random() * (i + 1));
       const held = pool[i];
@@ -3829,7 +4659,15 @@
         pool.push(weapon);
       });
     });
-    const drawn = ids.map((id) => pool.find((weapon) => weapon.id === id)).filter(Boolean);
+    const owned = readOwnedIds();
+    const drawn = [];
+    ids.forEach((id, index) => {
+      const weapon = pool.find((item) => item.id === id);
+      if (!weapon) return;
+      const copy = cloneWeapon(weapon);
+      if (owned[index]) copy.userWeaponId = owned[index];
+      drawn.push(copy);
+    });
     if (!drawn.length) return;
     const give = () => drawn.map((weapon) => cloneWeapon(weapon));
     p1.catalog = give();
@@ -3847,6 +4685,11 @@
         if (prev.id !== next.id) continue;
         const fresh = cloneWeapon(next);
         fresh.uid = prev.uid;
+        fresh.userWeaponId = prev.userWeaponId;
+        fresh.customName = prev.customName;
+        fresh.kindName = prev.kindName;
+        if (prev.status != null) fresh.status = prev.status;
+        if (typeof prev.currentDurability === "number") fresh.currentDurability = prev.currentDurability;
         player.catalog[i] = fresh;
         if (player.weapon && weaponKey(player.weapon) === prev.uid && !drag && phase !== "fly" && phase !== "result") {
           arm(player, fresh);
@@ -4219,26 +5062,6 @@
     b.strokeStyle = "rgba(12, 6, 3, 0.72)";
     b.lineWidth = 6;
     b.strokeRect(topX - 2, topY - 2, topW + 4, topH + 4);
-
-    b.save();
-    b.translate(topX + 78, topY + 64);
-    b.rotate(-0.18);
-    b.strokeStyle = "rgba(92, 28, 22, 0.45)";
-    b.lineWidth = 2;
-    b.beginPath();
-    b.arc(0, 0, 22, 0, Math.PI * 2);
-    b.stroke();
-    b.font = '16px "Ma Shan Zheng", "KaiTi", serif';
-    b.fillStyle = "rgba(120, 36, 28, 0.5)";
-    b.textAlign = "center";
-    b.textBaseline = "middle";
-    b.fillText("吉利", 0, 1);
-    b.restore();
-
-    b.font = '20px "Ma Shan Zheng", "KaiTi", serif';
-    b.fillStyle = "rgba(62, 28, 16, 0.42)";
-    b.textAlign = "left";
-    b.fillText("on膠劍仔大作戰", topX + 150, topY + 58);
   }
 
   function drawFloor(b, x, y, w, h) {
@@ -4294,7 +5117,7 @@
   function paintPlayBrief() {
     const node = document.getElementById("play-brief");
     if (!node) return;
-    const who = matchMode === "cpu" ? (aiLevel === "hard" ? "困難" : "普通") : matchMode === "online" ? "線上 " + (roomCode || "") + (onlineSeat === "p1" ? " · 玩家一" : onlineSeat === "p2" ? " · 玩家二" : "") : "雙人";
+    const who = matchMode === "cpu" ? (aiLevel === "hard" ? "困難" : aiLevel === "easy" ? "簡單" : "普通") : matchMode === "online" ? "線上 " + (roomCode || "") + (onlineSeat === "p1" ? " · 玩家一" : onlineSeat === "p2" ? " · 玩家二" : "") : "雙人";
     node.textContent = terrain.name + " · " + who;
   }
 
@@ -4384,17 +5207,34 @@
     b.restore();
   }
 
+  function portraitArena() {
+    if (!document.body.classList.contains("play-body")) return false;
+    if (window.innerHeight <= window.innerWidth) return false;
+    const coarse = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+    return coarse || window.innerWidth <= 900;
+  }
+
   function fitCanvas() {
-    if (canvas.width !== VIEW_W || canvas.height !== VIEW_H) {
-      canvas.width = VIEW_W;
-      canvas.height = VIEW_H;
+    const upright = portraitArena();
+    const bw = upright ? VIEW_H : VIEW_W;
+    const bh = upright ? VIEW_W : VIEW_H;
+    if (canvas.width !== bw || canvas.height !== bh) {
+      canvas.width = bw;
+      canvas.height = bh;
       paintBackdrop();
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    document.body.classList.toggle("is-portrait-arena", upright);
     if (!document.body.classList.contains("play-body")) return;
-    const scale = Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H);
-    canvas.style.width = VIEW_W + "px";
-    canvas.style.height = VIEW_H + "px";
+    const stage = canvas.parentElement;
+    const width = stage ? stage.clientWidth : window.innerWidth;
+    const height = stage ? stage.clientHeight : window.innerHeight;
+    const scale = (width > 0 && height > 0) ? Math.min(width / bw, height / bh) : 0;
+    canvas.style.width = bw + "px";
+    canvas.style.height = bh + "px";
+    canvas.style.maxWidth = "none";
+    canvas.style.maxHeight = "none";
+    canvas.style.aspectRatio = bw + " / " + bh;
     canvas.style.transformOrigin = "center center";
     canvas.style.transform = "translate(-50%, -50%) scale(" + scale + ")";
   }
@@ -4403,9 +5243,16 @@
 
   function canvasPoint(event) {
     const rect = canvas.getBoundingClientRect();
+    if (portraitArena()) {
+      const px = rect.width > 0 ? ((event.clientX - rect.left) / rect.width) * canvas.width : 0;
+      const py = rect.height > 0 ? ((event.clientY - rect.top) / rect.height) * canvas.height : 0;
+      return { x: VIEW_W - py, y: px };
+    }
+    const scaleX = rect.width > 0 ? VIEW_W / rect.width : 1;
+    const scaleY = rect.height > 0 ? VIEW_H / rect.height : 1;
     return {
-      x: ((event.clientX - rect.left) / rect.width) * VIEW_W,
-      y: ((event.clientY - rect.top) / rect.height) * VIEW_H,
+      x: (event.clientX - rect.left) * scaleX,
+      y: (event.clientY - rect.top) * scaleY,
     };
   }
 
@@ -4421,7 +5268,7 @@
   }
 
   function setStatus(text) {
-    statusEl.textContent = text;
+    if (statusEl) statusEl.textContent = text;
   }
 
   function clamp(value, min, max) {
@@ -4453,21 +5300,23 @@
     }
   }
 
-  function tone(freq, duration, type, volume, slide) {
+  function tone(freq, duration, type, volume, slide, rate) {
     const context = audio();
     if (!context) return;
+    const playback = rate || 1;
+    const length = duration / playback;
     const time = context.currentTime;
     const osc = context.createOscillator();
     const gain = context.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, time);
-    if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slide), time + duration);
+    osc.frequency.setValueAtTime(freq * playback, time);
+    if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slide * playback), time + length);
     gain.gain.setValueAtTime(volume, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + length);
     osc.connect(gain);
     gain.connect(context.destination);
     osc.start(time);
-    osc.stop(time + duration + 0.02);
+    osc.stop(time + length + 0.02);
   }
 
   function playLaunch() {
@@ -4478,7 +5327,13 @@
     const now = performance.now();
     if (now - lastHitSfx < 80) return;
     lastHitSfx = now;
-    tone(140 + speed * 6, 0.07, "square", Math.min(0.05, 0.02 + speed * 0.003), 60);
+    const rate = hitstop ? SLOWMO_SFX_RATE : 1;
+    tone(140 + speed * 6, 0.07, "square", Math.min(0.05, 0.02 + speed * 0.003), 60, rate);
+  }
+
+  function playKoStamp() {
+    tone(96, 0.2, "sawtooth", 0.07, 40, SLOWMO_SFX_RATE);
+    tone(168, 0.26, "square", 0.045, 62, SLOWMO_SFX_RATE);
   }
 
   function playUi() {

@@ -4,108 +4,196 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#8a4b24" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>膠劍仔大戰｜吉利文具士多</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=land28" />
+  <link rel="stylesheet" href="style.css?v=land71" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="menu-body">
   <main class="menu-screen">
-    <img class="menu-bg" src="packages/package_bg.webp" alt="" />
-    <div class="menu-shade"></div>
-
-    <div class="menu-play">
-      <h1 class="menu-title">on膠劍仔大作戰</h1>
-      <form class="menu-ticket" id="menu-ticket">
-        <label>場地
-          <select id="ticket-terrain">
-            <option value="wood">木桌</option>
-            <option value="terrazzo">水磨石</option>
-            <option value="concrete">水泥地</option>
-          </select>
-        </label>
-        <label>難度
-          <select id="ticket-ai">
-            <option value="normal">普通</option>
-            <option value="hard">困難</option>
-          </select>
-        </label>
-        <label>武器
-          <select id="ticket-weapon">
-            <option value="">抽卡決定</option>
-            <option value="random">隨機決定</option>
-          </select>
-        </label>
-      </form>
-      <nav class="menu-board" aria-label="開波">
-      <a class="menu-btn cpu" data-mode="cpu" href="play.html?mode=cpu">
-        <i class="menu-mark" aria-hidden="true">電</i>
-        <strong>VS 電腦</strong>
-        <span>挑戰AI士多高手，隨時隨地練習彈劍技巧。</span>
-      </a>
-      <a class="menu-btn duo" data-mode="duo" href="play.html?mode=duo">
-        <i class="menu-mark" aria-hidden="true">雙</i>
-        <strong>雙人對戰</strong>
-        <span>一人一邊，同一個螢幕鬥快彈劍疊骨！</span>
-      </a>
-      <button type="button" class="menu-btn online" id="open-room">
-        <i class="menu-mark" aria-hidden="true">房</i>
-        <strong>線上對戰</strong>
-        <span>自建房號或輸入朋友房號，跨網路對決！</span>
+    <h1 class="menu-title">on膠劍仔大作戰</h1>
+    <div class="menu-stage">
+      <img class="menu-bg" src="images/main_bg.webp" alt="" />
+      <button type="button" class="scene-hot scene-door" id="enter-battle" aria-expanded="false" aria-controls="battle-sheet" data-i18n="menu.battle" style="left:34%;top:15.625%;width:50.8333%">
+        <img src="images/door.webp" alt="" draggable="false" />
+        <span class="scene-label" data-i18n-text="menu.battle">進入戰場</span>
       </button>
-      </nav>
+      <a class="scene-hot scene-packs" href="pack.html" data-i18n="menu.packs" style="left:18.25%;top:35.8259%;width:12.5833%">
+        <img src="images/packages.webp" alt="" draggable="false" />
+        <span class="scene-label" data-i18n-text="menu.packs">每日一抽</span>
+      </a>
+      <a class="scene-hot scene-craft" href="my-weapons.html" data-i18n="menu.craft" style="left:25.75%;top:77.2321%;width:9.3333%">
+        <img src="images/weapon_crafting.webp" alt="" draggable="false" />
+        <span class="scene-label" data-i18n-text="menu.craft">武器庫</span>
+      </a>
+      <button type="button" class="scene-hot scene-comic" id="open-comic" aria-expanded="false" aria-controls="comic-reader" data-i18n="menu.comic" style="left:70.5%;top:56.9196%;width:26.1667%">
+        <img src="images/comic.webp" alt="" draggable="false" />
+        <span class="scene-label" data-i18n-text="menu.comic">漫畫故事</span>
+      </button>
     </div>
 
-    <p class="menu-foot"><a href="gallery.html">收藏館</a><a href="weapons.html">武器數值</a><a href="cpanel.html">後台設定</a></p>
+    <section class="account-dock" data-account-dock aria-live="polite"></section>
+
+    <div class="menu-play" id="battle-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="battle-title">
+      <h2 class="battle-heading" id="battle-title" data-i18n-text="menu.battle">進入戰場</h2>
+      <form class="menu-ticket" id="menu-ticket">
+        <div class="ticket-field ticket-terrain">
+          <span>場地</span>
+          <button type="button" class="terrain-badge" id="terrain-badge" aria-expanded="false" aria-controls="terrain-pop">木桌</button>
+          <div class="terrain-pop" id="terrain-pop" hidden role="listbox" aria-label="場地">
+            <button type="button" data-terrain="random" hidden>隨機場地</button>
+            <button type="button" data-terrain="wood" aria-pressed="true">木桌</button>
+            <button type="button" data-terrain="terrazzo">水磨石</button>
+            <button type="button" data-terrain="concrete">水泥地</button>
+          </div>
+        </div>
+        <div class="ticket-field ticket-ai" id="ticket-ai-field">
+          <span>難度</span>
+          <div class="seg" role="group" aria-label="難度">
+            <button type="button" data-ai="easy">簡單</button>
+            <button type="button" data-ai="normal" aria-pressed="true">普通</button>
+            <button type="button" data-ai="hard">困難</button>
+          </div>
+        </div>
+        <div class="ticket-field">
+          <span>武器</span>
+          <div class="seg" role="group" aria-label="武器">
+            <button type="button" data-weapon="owned" aria-pressed="true">自選</button>
+            <button type="button" data-weapon="">抽卡</button>
+            <button type="button" data-weapon="random">隨機</button>
+          </div>
+        </div>
+        <p id="ticket-note" class="ticket-note" hidden></p>
+      </form>
+      <nav class="menu-board" aria-label="開波">
+      <button type="button" class="menu-btn cpu" data-mode="cpu" id="play-cpu" aria-pressed="true">
+        <i class="menu-mark" aria-hidden="true">電</i>
+        <strong>VS 電腦</strong>
+        <span>單人挑戰 AI 士多高手，隨時練習彈劍技巧。</span>
+      </button>
+      <button type="button" class="menu-btn quick" data-mode="quick" id="play-quick">
+        <i class="menu-mark" aria-hidden="true">快</i>
+        <strong>快速對戰</strong>
+        <span>線上自動配對路人玩家。</span>
+      </button>
+      <button type="button" class="menu-btn online" data-mode="friend" id="play-friend">
+        <i class="menu-mark" aria-hidden="true">友</i>
+        <strong>好友對戰</strong>
+        <span>跨網路私房約戰。</span>
+      </button>
+      </nav>
+      <p class="menu-foot"><a href="my-weapons.html" data-i18n-text="menu.weapons">我的武器</a><a href="gallery.html" data-i18n-text="menu.gallery">收藏館</a><a href="weapons.html" data-i18n-text="menu.stats">武器數值</a><a href="cpanel.html" data-i18n-text="menu.admin">後台設定</a></p>
+      <button type="button" class="battle-close" id="close-battle" data-i18n-text="menu.close">關閉</button>
+    </div>
   </main>
 
-  <div id="room-modal" class="room-modal" hidden>
-    <div class="room-card" role="dialog" aria-modal="true" aria-labelledby="room-title">
-      <h2 id="room-title">線上對戰</h2>
-      <p>自建房號，或者輸入朋友個房號。</p>
-      <label for="room-code-input">房號</label>
-      <input id="room-code-input" maxlength="6" autocomplete="off" placeholder="例如 K7M2" />
-      <div class="room-actions">
-        <button type="button" id="join-room">加入房間</button>
-        <button type="button" class="make" id="make-room">建立新房間</button>
+  <div id="match-modal" class="room-modal" hidden>
+    <div class="room-card" role="dialog" aria-modal="true" aria-labelledby="match-title">
+      <h2 id="match-title">快速對戰</h2>
+      <p class="match-wait"><span class="match-dots">尋找對手中</span><br /><b id="match-seconds">已等待 0 秒</b></p>
+      <div id="match-fallback" class="match-fallback" hidden>
+        <p>暫時未遇到其他玩家。可以改打電腦，或者繼續等。</p>
+        <button type="button" class="primary" id="match-cpu">改為挑戰 VS 電腦</button>
+        <button type="button" class="match-quiet" id="match-keep">繼續等待</button>
       </div>
-      <div id="room-result" class="room-code" hidden>
-        <span id="room-result-label">你的房號</span>
-        <b id="room-result-code"></b>
-        <button type="button" id="copy-room">複製房號</button>
-      </div>
-      <p id="room-note" class="room-note"></p>
-        <button type="button" class="primary" id="enter-room" hidden>進入對局</button>
-        <button type="button" class="room-close" id="close-room">關閉</button>
+      <button type="button" class="room-leave" id="match-cancel">取消配對</button>
     </div>
   </div>
 
+  <div id="room-modal" class="room-modal" hidden>
+    <div class="room-card" role="dialog" aria-modal="true" aria-labelledby="room-title">
+      <h2 id="room-title">好友私房</h2>
+      <div id="room-stage-a" class="room-stage">
+        <button type="button" class="primary" id="make-room">建立私人房間</button>
+        <div class="room-join">
+          <label for="room-code-input">房號
+            <input id="room-code-input" maxlength="4" autocomplete="off" placeholder="4 碼" />
+          </label>
+          <button type="button" id="join-room">加入房間</button>
+        </div>
+      </div>
+      <div id="room-stage-b" class="room-stage" hidden>
+        <div class="room-code">
+          <span>房號</span>
+          <b id="room-result-code"></b>
+          <div class="room-code-actions">
+            <button type="button" id="copy-room">複製房號</button>
+            <button type="button" id="copy-link">複製邀請連結</button>
+          </div>
+        </div>
+        <ul class="room-seats">
+          <li id="seat-p1"><span>玩家一（房主）</span><em>等待中</em></li>
+          <li id="seat-p2"><span>玩家二（對手）</span><em>等待朋友加入中…</em></li>
+        </ul>
+        <p id="weapon-warn" class="weapon-warn" hidden>目前可用武器不足 3 件，進入對局前將先前往撕盲袋。</p>
+        <button type="button" class="primary" id="enter-room" disabled>進入對局</button>
+        <button type="button" class="room-leave" id="leave-room">離開房間</button>
+      </div>
+      <p id="room-note" class="room-note"></p>
+      <button type="button" class="room-close" id="close-room">關閉</button>
+    </div>
+  </div>
+
+  <div id="pick-modal" class="room-modal" hidden>
+    <div class="room-card" role="dialog" aria-modal="true" aria-labelledby="pick-title">
+      <h2 id="pick-title">自選武器</h2>
+      <p id="pick-blurb">揀三件出戰。持有上限 50 件。</p>
+      <div id="pick-list" class="pick-list"></div>
+      <p id="pick-note" class="room-note"></p>
+      <div class="room-actions">
+        <button type="button" id="pick-cancel">返回</button>
+        <button type="button" class="make" id="pick-go" disabled>用這三件開波</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="comic-reader" class="comic-reader" hidden role="dialog" aria-modal="true" aria-labelledby="comic-title">
+    <header class="comic-bar">
+      <h2 id="comic-title" data-i18n-text="comic.title">漫畫故事</h2>
+      <p class="comic-count"><span id="comic-count">1</span> / <span id="comic-total">6</span></p>
+      <button type="button" class="comic-close" id="comic-close" data-i18n-text="comic.close">關閉</button>
+    </header>
+    <div class="comic-view">
+      <img id="comic-page" alt="" draggable="false" />
+    </div>
+    <button type="button" class="comic-arrow comic-prev" id="comic-prev" data-i18n-text="comic.prev">上一頁</button>
+    <button type="button" class="comic-arrow comic-next" id="comic-next" data-i18n-text="comic.next">下一頁</button>
+    <footer class="comic-foot">
+      <div class="comic-end" id="comic-end" hidden>
+        <button type="button" id="comic-fight" data-i18n-text="comic.fight">立即開戰</button>
+        <button type="button" id="comic-back" data-i18n-text="comic.back">返回士多</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="app-version.js?v=land42"></script>
+  <script src="version-check.js?v=land43"></script>
+  <script src="supabase-client.js?v=land34"></script>
+  <script src="auth.js?v=land44"></script>
   <script>
     const modal = document.getElementById("room-modal");
+    const matchModal = document.getElementById("match-modal");
     const codeInput = document.getElementById("room-code-input");
     const note = document.getElementById("room-note");
-    const result = document.getElementById("room-result");
-    const resultLabel = document.getElementById("room-result-label");
     const resultCode = document.getElementById("room-result-code");
-
-    function openModal() {
-      modal.hidden = false;
-      note.textContent = "";
-      codeInput.focus();
-    }
-
-    function closeModal() {
-      modal.hidden = true;
-    }
-
-    function showRoom(label, code) {
-      result.hidden = false;
-      resultLabel.textContent = label;
-      resultCode.textContent = code;
-      document.getElementById("enter-room").hidden = false;
-    }
+    const terrainNames = { random: "隨機場地", wood: "木桌", terrazzo: "水磨石", concrete: "水泥地" };
+    let terrainId = "wood";
+    let aiChoice = "normal";
+    let weaponChoice = "owned";
+    let battleIntent = "cpu";
+    let lobbyChannel = null;
+    let queueChannel = null;
+    let queueTimer = 0;
+    let queueStarted = 0;
+    let queueToken = "";
+    let queuePaired = false;
+    let queueHintAt = 0;
+    let seatReady = { p1: false, p2: false };
 
     function makeCode() {
       const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -114,12 +202,20 @@
       return code;
     }
 
+    function channelVersion() {
+      return String(window.APP_VERSION || "0").replace(/[^0-9A-Za-z]+/g, "-");
+    }
+
+    function roomChannelName(code) {
+      return "room-v" + channelVersion() + "-" + code;
+    }
+
     document.getElementById("menu-ticket").addEventListener("submit", (event) => {
       event.preventDefault();
     });
 
     function pickThreeWeapons() {
-      const pool = ["guan", "jian", "ji", "dadao", "snake"];
+      const pool = ["snake", "axe", "ji", "bident", "jian", "spear", "rapier"];
       const bag = pool.slice();
       for (let i = bag.length - 1; i > 0; i -= 1) {
         const swap = Math.floor(Math.random() * (i + 1));
@@ -131,127 +227,702 @@
     }
 
     let roomSeat = "p1";
+    let roomCodeLive = "";
+    let leaving = false;
+    let pickRows = [];
+    let pickMode = "";
+    let pickRoom = "";
+    const pickedIds = new Set();
+    const pickModal = document.getElementById("pick-modal");
+    const pickList = document.getElementById("pick-list");
+    const pickNote = document.getElementById("pick-note");
+    const pickGo = document.getElementById("pick-go");
+    const pickTitle = document.getElementById("pick-title");
+    const pickBlurb = document.getElementById("pick-blurb");
+    const ticketNote = document.getElementById("ticket-note");
 
-    function playTicket(mode, room) {
-      const terrain = document.getElementById("ticket-terrain").value;
-      const ai = document.getElementById("ticket-ai").value;
-      const weapon = document.getElementById("ticket-weapon").value;
+    function setTicketNote(text) {
+      ticketNote.hidden = !text;
+      ticketNote.textContent = text || "";
+    }
+
+    try {
+      const armoryNote = sessionStorage.getItem("sword-armory-note");
+      if (armoryNote) {
+        sessionStorage.removeItem("sword-armory-note");
+        setTicketNote(armoryNote);
+      }
+    } catch (error) {}
+
+    function chosenTerrain() {
+      if (terrainId !== "random") return terrainId;
+      const bag = ["wood", "terrazzo", "concrete"];
+      return bag[Math.floor(Math.random() * bag.length)];
+    }
+
+    function rememberTicket(mode, room, choice) {
+      sessionStorage.setItem("sword-play-v1", JSON.stringify({
+        mode: mode,
+        terrain: chosenTerrain(),
+        ai: mode === "cpu" ? aiChoice : "",
+        room: room || "",
+        seat: mode === "online" ? roomSeat : "",
+        weapon: choice,
+      }));
+    }
+
+    function destination(mode, room, choice) {
+      if (choice !== "owned") {
+        try { sessionStorage.removeItem("sword-owned-v1"); } catch (error) {}
+      }
       const params = new URLSearchParams();
       params.set("mode", mode);
-      if (terrain) params.set("terrain", terrain);
-      if (mode === "cpu") params.set("ai", ai);
+      params.set("terrain", chosenTerrain());
+      if (mode === "cpu") params.set("ai", aiChoice);
       if (mode === "online") {
-        const choice = weapon === "random" ? "random" : "pack";
         params.set("seat", roomSeat);
         params.set("weapon", choice);
         if (room) params.set("room", room);
-        sessionStorage.setItem("sword-play-v1", JSON.stringify({
-          mode: mode,
-          terrain: terrain,
-          ai: "",
-          room: room || "",
-          seat: roomSeat,
-          weapon: choice,
-        }));
-        if (choice === "random") params.set("roll", pickThreeWeapons().join(","));
-        return (choice === "random" ? "play.html?" : "pack.html?") + params.toString();
+      } else if (room) {
+        params.set("room", room);
       }
-      if (weapon === "random") params.set("roll", pickThreeWeapons().join(","));
-      if (room && mode !== "online") params.set("room", room);
-      if (!weapon) {
-        sessionStorage.setItem("sword-play-v1", JSON.stringify({
-          mode: mode,
-          terrain: terrain,
-          ai: mode === "cpu" ? ai : "",
-          room: room || "",
-          seat: mode === "online" ? roomSeat : "",
-        }));
-        return "pack.html?mode=" + encodeURIComponent(mode);
-      }
+      if (choice === "random") params.set("roll", pickThreeWeapons().join(","));
+      if (choice === "pack" || mode === "online") rememberTicket(mode, room, choice);
+      if (choice === "pack" && mode !== "online") return "pack.html?mode=" + encodeURIComponent(mode);
+      if (choice === "pack") return "pack.html?" + params.toString();
       return "play.html?" + params.toString();
     }
 
-    function enterOnline() {
-      const code = (resultCode.textContent || codeInput.value).trim().toUpperCase();
-      if (!/^[A-Z0-9]{4,6}$/.test(code)) {
-        result.hidden = true;
-        document.getElementById("enter-room").hidden = true;
-        note.textContent = "房號要 4 至 6 個英文字或數字。";
-        codeInput.focus();
-        return;
-      }
-      window.location.href = playTicket("online", code);
+    function usableWeapon(row) {
+      const code = row && row.weapons && row.weapons.code;
+      return !!code && row.status === "active" && Number(row.current_durability) >= 1;
     }
 
-    document.querySelectorAll(".menu-btn[href]").forEach((link) => {
-      link.addEventListener("click", (event) => {
-        event.preventDefault();
-        link.classList.add("is-lit");
-        const next = link.dataset.mode ? playTicket(link.dataset.mode) : link.getAttribute("href");
-        window.setTimeout(() => {
-          window.location.href = next;
-        }, 180);
+    function weaponName(row) {
+      const kind = row.weapons && row.weapons.name ? row.weapons.name : "武器";
+      const nick = row.custom_name && String(row.custom_name).trim();
+      if (!nick) return kind;
+      return nick + " (" + kind + ")";
+    }
+
+    function closePicker() {
+      pickModal.hidden = true;
+      pickedIds.clear();
+      pickList.replaceChildren();
+      pickMode = "";
+      pickTitle.textContent = "自選武器";
+      pickBlurb.textContent = "揀三件出戰。持有上限 50 件。";
+      pickGo.textContent = "用這三件開波";
+    }
+
+    function paintPicker() {
+      pickGo.disabled = pickedIds.size !== 3;
+      pickNote.textContent = "已揀 " + pickedIds.size + "／3";
+    }
+
+    function openPicker(mode, room, rows) {
+      pickMode = mode;
+      pickRoom = room || "";
+      pickRows = rows;
+      pickTitle.textContent = "自選武器";
+      pickBlurb.textContent = "揀三件出戰。持有上限 50 件。";
+      pickGo.textContent = "用這三件開波";
+      pickedIds.clear();
+      pickList.replaceChildren();
+      rows.forEach((row) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        const usable = usableWeapon(row);
+        const left = Number(row.current_durability);
+        const label = document.createElement("span");
+        label.className = "pick-name";
+        label.textContent = weaponName(row);
+        const stat = document.createElement("span");
+        stat.textContent = usable ? "耐久 " + left : "已損壞";
+        button.append(label, stat);
+        button.disabled = !usable;
+        button.addEventListener("click", () => {
+          if (pickedIds.has(row.id)) pickedIds.delete(row.id);
+          else if (pickedIds.size < 3) pickedIds.add(row.id);
+          button.classList.toggle("is-on", pickedIds.has(row.id));
+          paintPicker();
+        });
+        pickList.append(button);
+      });
+      paintPicker();
+      pickModal.hidden = false;
+    }
+
+    async function heldWeapons() {
+      if (window.swordAuth && window.swordAuth.ready) {
+        try { await window.swordAuth.ready; } catch (error) {}
+      }
+      const client = window.swordSupabase;
+      if (!client) return null;
+      const { data: sessionData } = await client.auth.getSession();
+      if (!sessionData.session) return null;
+      const { data, error } = await client
+        .from("user_weapons")
+        .select("id, current_durability, status, custom_name, weapons(name, code)")
+        .order("created_at");
+      if (error) {
+        if (/custom_name/i.test(error.message || "")) setTicketNote("請先在 Supabase 執行 rename_weapon.sql。");
+        return null;
+      }
+      return data || [];
+    }
+
+    async function baseWeapons() {
+      const client = window.swordSupabase;
+      if (!client) return null;
+      const { data, error } = await client.from("weapons").select("code, name");
+      if (error || !Array.isArray(data)) return null;
+      const order = ["snake", "axe", "ji", "bident", "jian", "spear", "rapier"];
+      return data.filter((row) => row && order.indexOf(row.code) !== -1).sort((a, b) => {
+        return order.indexOf(a.code) - order.indexOf(b.code);
+      });
+    }
+
+    async function beginPlay(mode, room) {
+      if (leaving) return;
+      setTicketNote("");
+      const weapon = weaponChoice;
+      if (weapon === "random") {
+        leaving = true;
+        window.location.href = destination(mode, room, "random");
+        return;
+      }
+      if (weapon !== "owned") {
+        leaving = true;
+        window.location.href = destination(mode, room, "pack");
+        return;
+      }
+      const rows = await heldWeapons();
+      if (!rows) {
+        if (ticketNote.hidden) setTicketNote("武器冊未讀好，請再試一次。");
+        return;
+      }
+      const usable = rows.filter(usableWeapon);
+      if (usable.length < 3) {
+        if (rows.length >= 50) {
+          setTicketNote("可用武器不足三件，武器冊已滿 50 件。");
+          return;
+        }
+        leaving = true;
+        window.location.href = destination(mode, room, "pack");
+        return;
+      }
+      openPicker(mode, room, rows);
+    }
+
+    function confirmPick() {
+      if (pickedIds.size !== 3 || leaving) return;
+      const rows = pickRows.filter((row) => pickedIds.has(row.id) && usableWeapon(row));
+      if (rows.length !== 3) return;
+      if (rows.some((row) => Number(row.current_durability) === 1)) {
+        const sure = window.confirm("這是這把武器的最後 1 點耐久，本場結束後將會損壞封存，確定要出戰嗎？");
+        if (!sure) return;
+      }
+      const codes = rows.map((row) => row.weapons.code);
+      const ids = rows.map((row) => row.id);
+      try {
+        sessionStorage.setItem("sword-draft-v1", JSON.stringify(codes));
+        sessionStorage.setItem("sword-owned-v1", JSON.stringify(ids));
+      } catch (error) {}
+      const href = destination(pickMode, pickRoom, "owned");
+      const params = new URLSearchParams(href.split("?")[1] || "");
+      params.set("roll", codes.join(","));
+      leaving = true;
+      window.location.href = "play.html?" + params.toString();
+    }
+
+    function enterOnline() {
+      const code = (resultCode.textContent || "").trim().toUpperCase();
+      if (!/^[A-Z0-9]{4}$/.test(code)) {
+        note.textContent = "房號要 4 個英文字或數字。";
+        return;
+      }
+      if (!seatReady.p1 || !seatReady.p2) {
+        note.textContent = "等兩位都入房先開波。";
+        return;
+      }
+      guardOnline().then((ok) => {
+        if (ok) beginPlay("online", code);
+      });
+    }
+
+    function guardOnline() {
+      const gate = window.SwordVersion ? window.SwordVersion.check() : Promise.resolve(false);
+      return gate.then((update) => {
+        if (!update) return true;
+        window.alert("您目前使用的是舊版遊戲，請先更新重新載入後再進行線上對戰");
+        return false;
+      });
+    }
+
+    function setIntent(intent) {
+      battleIntent = intent;
+      document.querySelectorAll(".menu-btn[data-mode]").forEach((button) => {
+        button.setAttribute("aria-pressed", button.dataset.mode === intent ? "true" : "false");
+      });
+      const aiField = document.getElementById("ticket-ai-field");
+      aiField.classList.toggle("is-off", intent !== "cpu");
+      aiField.inert = intent !== "cpu";
+      const randomTerrain = document.querySelector("[data-terrain='random']");
+      if (randomTerrain) randomTerrain.hidden = intent !== "quick";
+      if (intent !== "quick" && terrainId === "random") chooseTerrain("wood");
+    }
+
+    function chooseTerrain(id) {
+      terrainId = terrainNames[id] ? id : "wood";
+      document.getElementById("terrain-badge").textContent = terrainNames[terrainId];
+      document.querySelectorAll("[data-terrain]").forEach((button) => {
+        button.setAttribute("aria-pressed", button.dataset.terrain === terrainId ? "true" : "false");
+      });
+    }
+
+    function pressIn(group, attr, value) {
+      group.querySelectorAll("[" + attr + "]").forEach((button) => {
+        button.setAttribute("aria-pressed", button.getAttribute(attr) === value ? "true" : "false");
+      });
+    }
+
+    document.getElementById("terrain-badge").addEventListener("click", () => {
+      const pop = document.getElementById("terrain-pop");
+      const open = pop.hidden;
+      pop.hidden = !open;
+      document.getElementById("terrain-badge").setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    document.querySelectorAll("[data-terrain]").forEach((button) => {
+      button.addEventListener("click", () => {
+        chooseTerrain(button.dataset.terrain);
+        document.getElementById("terrain-pop").hidden = true;
+        document.getElementById("terrain-badge").setAttribute("aria-expanded", "false");
+      });
+    });
+    document.addEventListener("click", (event) => {
+      const pop = document.getElementById("terrain-pop");
+      if (pop.hidden || event.target.closest(".ticket-terrain")) return;
+      pop.hidden = true;
+      document.getElementById("terrain-badge").setAttribute("aria-expanded", "false");
+    });
+    document.querySelector("#ticket-ai-field .seg").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-ai]");
+      if (!button) return;
+      aiChoice = button.dataset.ai;
+      pressIn(event.currentTarget, "data-ai", aiChoice);
+    });
+    document.querySelector(".menu-ticket .seg[aria-label='武器']").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-weapon]");
+      if (!button) return;
+      weaponChoice = button.dataset.weapon;
+      pressIn(event.currentTarget, "data-weapon", weaponChoice);
+      refreshWeaponWarn();
+    });
+
+    const battleSheet = document.getElementById("battle-sheet");
+    const enterBattle = document.getElementById("enter-battle");
+    function openBattle() {
+      enterBattle.classList.add("is-lit");
+      enterBattle.setAttribute("aria-expanded", "true");
+      battleSheet.hidden = false;
+      document.getElementById("close-battle").focus();
+    }
+    function closeBattle(event) {
+      battleSheet.hidden = true;
+      enterBattle.classList.remove("is-lit");
+      enterBattle.setAttribute("aria-expanded", "false");
+      if (event && event.detail) {
+        enterBattle.blur();
+        const active = document.activeElement;
+        if (active && battleSheet.contains(active)) active.blur();
+      } else enterBattle.focus();
+    }
+    document.querySelectorAll(".scene-hot").forEach((hot) => {
+      hot.addEventListener("pointerup", () => hot.blur());
+    });
+    enterBattle.addEventListener("click", openBattle);
+    document.getElementById("close-battle").addEventListener("click", closeBattle);
+    battleSheet.addEventListener("click", (event) => {
+      if (event.target === battleSheet) closeBattle();
+    });
+
+    const comicReader = document.getElementById("comic-reader");
+    const comicOpener = document.getElementById("open-comic");
+    const comicImage = document.getElementById("comic-page");
+    const comicCount = document.getElementById("comic-count");
+    const comicTotal = document.getElementById("comic-total");
+    const comicPrev = document.getElementById("comic-prev");
+    const comicNext = document.getElementById("comic-next");
+    const comicEnd = document.getElementById("comic-end");
+    const COMIC_CHAPTER = "ch1";
+    const COMIC_PAGES = 6;
+    let comicPage = 1;
+    let comicLocale = "zh";
+    let comicSwipe = null;
+
+    function comicLanguage() {
+      const raw = (document.documentElement.dataset.lang || document.documentElement.lang || "zh").toLowerCase();
+      if (raw === "zh" || raw.startsWith("zh")) return "zh";
+      const code = raw.split("-")[0];
+      return code || "zh";
+    }
+
+    function comicPath(page, locale) {
+      const name = "page" + String(page).padStart(2, "0") + ".webp";
+      return "assets/comic/" + COMIC_CHAPTER + "/" + locale + "/" + name;
+    }
+
+    function preloadComic(page) {
+      if (page < 1 || page > COMIC_PAGES) return;
+      const next = new Image();
+      next.src = comicPath(page, comicLocale);
+    }
+
+    function paintComic() {
+      const last = comicPage >= COMIC_PAGES;
+      comicCount.textContent = String(comicPage);
+      comicTotal.textContent = String(COMIC_PAGES);
+      comicImage.alt = "第 " + comicPage + " 頁";
+      comicPrev.disabled = comicPage <= 1;
+      comicNext.hidden = last;
+      comicEnd.hidden = !last;
+      comicReader.classList.toggle("is-last", last);
+    }
+
+    function showComicPage(page) {
+      const nextPage = Math.max(1, Math.min(COMIC_PAGES, page));
+      comicPage = nextPage;
+      paintComic();
+      const locale = comicLocale;
+      comicImage.onload = () => preloadComic(nextPage + 1);
+      comicImage.onerror = () => {
+        if (locale === "zh") return;
+        comicLocale = "zh";
+        comicImage.onerror = null;
+        comicImage.src = comicPath(nextPage, "zh");
+      };
+      comicImage.src = comicPath(nextPage, locale);
+    }
+
+    function openComic() {
+      comicLocale = comicLanguage();
+      comicOpener.setAttribute("aria-expanded", "true");
+      comicReader.hidden = false;
+      showComicPage(1);
+      document.getElementById("comic-close").focus();
+    }
+
+    function closeComic(event) {
+      comicReader.hidden = true;
+      comicOpener.setAttribute("aria-expanded", "false");
+      if (event && event.detail) {
+        comicOpener.blur();
+        const active = document.activeElement;
+        if (active && comicReader.contains(active)) active.blur();
+      } else comicOpener.focus();
+    }
+
+    comicOpener.addEventListener("click", openComic);
+    document.getElementById("comic-close").addEventListener("click", closeComic);
+    document.getElementById("comic-back").addEventListener("click", closeComic);
+    document.getElementById("comic-fight").addEventListener("click", () => {
+      closeComic();
+      openBattle();
+    });
+    comicPrev.addEventListener("click", () => showComicPage(comicPage - 1));
+    comicNext.addEventListener("click", () => showComicPage(comicPage + 1));
+    comicReader.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || event.target.closest("button")) return;
+      comicSwipe = { x: event.clientX, y: event.clientY };
+    });
+    comicReader.addEventListener("pointerup", (event) => {
+      if (!comicSwipe) return;
+      const dx = event.clientX - comicSwipe.x;
+      const dy = event.clientY - comicSwipe.y;
+      comicSwipe = null;
+      if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy)) return;
+      showComicPage(comicPage + (dx < 0 ? 1 : -1));
+    });
+    comicReader.addEventListener("pointercancel", () => {
+      comicSwipe = null;
+    });
+    window.addEventListener("keydown", (event) => {
+      if (comicReader.hidden) return;
+      if (event.key === "Escape") {
+        closeComic();
+        return;
+      }
+      if (event.key === "ArrowRight") showComicPage(comicPage + 1);
+      if (event.key === "ArrowLeft") showComicPage(comicPage - 1);
+    });
+
+    function paintSeats() {
+      ["p1", "p2"].forEach((seat) => {
+        const row = document.getElementById("seat-" + seat);
+        const label = row.querySelector("em");
+        row.classList.toggle("is-ready", !!seatReady[seat]);
+        if (seat === "p1") label.textContent = seatReady.p1 ? "已就緒" : "等待中";
+        else label.textContent = seatReady.p2 ? "已就緒" : "等待朋友加入中…";
+      });
+      document.getElementById("enter-room").disabled = !(seatReady.p1 && seatReady.p2);
+    }
+
+    function dropLobby() {
+      if (!lobbyChannel) return;
+      const channel = lobbyChannel;
+      lobbyChannel = null;
+      const client = window.swordSupabase;
+      if (client) client.removeChannel(channel);
+    }
+
+    function watchLobby(code) {
+      dropLobby();
+      const client = window.swordSupabase;
+      if (!client) {
+        note.textContent = "網路未連線・點擊重試";
+        paintSeats();
+        return;
+      }
+      const channel = client.channel(roomChannelName(code), { config: { presence: { key: roomSeat } } });
+      lobbyChannel = channel;
+      channel.on("presence", { event: "sync" }, () => {
+        const state = channel.presenceState();
+        seatReady.p1 = !!(state.p1 && state.p1.length) || roomSeat === "p1";
+        seatReady.p2 = !!(state.p2 && state.p2.length) || roomSeat === "p2";
+        paintSeats();
+      });
+      channel.subscribe((status) => {
+        if (status === "SUBSCRIBED") channel.track({ seat: roomSeat });
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") note.textContent = "網路未連線・點擊重試";
+      });
+    }
+
+    async function refreshWeaponWarn() {
+      const warn = document.getElementById("weapon-warn");
+      if (!warn || document.getElementById("room-stage-b").hidden) return;
+      if (weaponChoice !== "owned") {
+        warn.hidden = true;
+        return;
+      }
+      const rows = await heldWeapons();
+      const usable = rows ? rows.filter(usableWeapon).length : 0;
+      warn.hidden = usable >= 3;
+    }
+
+    function showLobby(code, seat) {
+      roomCodeLive = code;
+      roomSeat = seat;
+      resultCode.textContent = code;
+      seatReady = { p1: seat === "p1", p2: seat === "p2" };
+      document.getElementById("room-title").textContent = battleIntent === "quick" ? "快速對戰" : "好友私房";
+      document.getElementById("room-stage-a").hidden = true;
+      document.getElementById("room-stage-b").hidden = false;
+      note.textContent = "";
+      paintSeats();
+      modal.hidden = false;
+      watchLobby(code);
+      refreshWeaponWarn();
+    }
+
+    function showFriendGate() {
+      dropLobby();
+      roomCodeLive = "";
+      document.getElementById("room-title").textContent = "好友私房";
+      document.getElementById("room-stage-a").hidden = false;
+      document.getElementById("room-stage-b").hidden = true;
+      note.textContent = "";
+      modal.hidden = false;
+      codeInput.focus();
+    }
+
+    function closeRoom() {
+      dropLobby();
+      modal.hidden = true;
+      if (battleIntent !== "cpu") setIntent("cpu");
+    }
+
+    function stopQueue() {
+      if (queueTimer) window.clearInterval(queueTimer);
+      queueTimer = 0;
+      queuePaired = false;
+      const channel = queueChannel;
+      queueChannel = null;
+      const client = window.swordSupabase;
+      if (channel && client) client.removeChannel(channel);
+    }
+
+    function paintQueueClock() {
+      const seconds = Math.max(0, Math.floor((Date.now() - queueStarted) / 1000));
+      document.getElementById("match-seconds").textContent = "已等待 " + seconds + " 秒";
+      const fallback = document.getElementById("match-fallback");
+      if (seconds >= 20 && seconds >= queueHintAt) fallback.hidden = false;
+    }
+
+    function openQueue() {
+      stopQueue();
+      queueStarted = Date.now();
+      queueHintAt = 20;
+      queueToken = (window.swordAuth && window.swordAuth.getState && window.swordAuth.getState().user && window.swordAuth.getState().user.id) || ("g" + Math.random().toString(36).slice(2, 10));
+      document.getElementById("match-fallback").hidden = true;
+      document.getElementById("match-seconds").textContent = "已等待 0 秒";
+      matchModal.hidden = false;
+      queueTimer = window.setInterval(paintQueueClock, 250);
+      const client = window.swordSupabase;
+      if (!client) return;
+      const channel = client.channel("queue-v" + channelVersion(), { config: { presence: { key: queueToken } } });
+      queueChannel = channel;
+      channel.on("broadcast", { event: "pair" }, ({ payload }) => acceptPair(payload));
+      channel.on("presence", { event: "sync" }, () => offerPair());
+      channel.subscribe((status) => {
+        if (status === "SUBSCRIBED") channel.track({ since: queueStarted });
+      });
+    }
+
+    function offerPair() {
+      if (!queueChannel || queuePaired) return;
+      const state = queueChannel.presenceState();
+      const people = Object.keys(state).map((id) => ({ id: id, since: (state[id][0] && state[id][0].since) || 0 }));
+      people.sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1));
+      if (people.length < 2 || !people.some((person) => person.id === queueToken)) return;
+      const pair = people.slice(0, 2);
+      const host = pair[0].id < pair[1].id ? pair[0] : pair[1];
+      if (host.id !== queueToken) return;
+      const guest = pair.find((person) => person.id !== host.id);
+      const payload = { room: makeCode(), a: host.id, b: guest.id };
+      queuePaired = true;
+      queueChannel.send({ type: "broadcast", event: "pair", payload: payload });
+      acceptPair(payload);
+    }
+
+    function acceptPair(payload) {
+      if (!payload || matchModal.hidden) return;
+      if (payload.a !== queueToken && payload.b !== queueToken) return;
+      const seat = payload.a === queueToken ? "p1" : "p2";
+      matchModal.hidden = true;
+      if (queueTimer) window.clearInterval(queueTimer);
+      queueTimer = 0;
+      const channel = queueChannel;
+      queueChannel = null;
+      window.setTimeout(() => {
+        const client = window.swordSupabase;
+        if (channel && client) client.removeChannel(channel);
+      }, 500);
+      setIntent("quick");
+      showLobby(payload.room, seat);
+    }
+
+    function closeQueue() {
+      stopQueue();
+      matchModal.hidden = true;
+      if (battleIntent === "quick") setIntent("cpu");
+    }
+
+    document.getElementById("play-cpu").addEventListener("click", () => {
+      setIntent("cpu");
+      beginPlay("cpu");
+    });
+    document.getElementById("play-quick").addEventListener("click", () => {
+      setIntent("quick");
+      guardOnline().then((ok) => {
+        if (ok) openQueue();
+      });
+    });
+    document.getElementById("play-friend").addEventListener("click", () => {
+      setIntent("friend");
+      guardOnline().then((ok) => {
+        if (ok) showFriendGate();
       });
     });
 
-    document.getElementById("open-room").addEventListener("click", () => {
-      document.getElementById("open-room").classList.add("is-lit");
-      window.setTimeout(() => {
-        document.getElementById("open-room").classList.remove("is-lit");
-        openModal();
-      }, 140);
+    document.getElementById("close-room").addEventListener("click", closeRoom);
+    document.getElementById("leave-room").addEventListener("click", () => {
+      if (battleIntent === "quick") closeRoom();
+      else showFriendGate();
     });
-
-    document.getElementById("close-room").addEventListener("click", closeModal);
     modal.addEventListener("click", (event) => {
-      if (event.target === modal) closeModal();
+      if (event.target === modal) closeRoom();
     });
-
-    function onlineSeatNote(seat) {
-      const who = seat === "p1" ? "你係玩家一。" : "你係玩家二。";
-      if (document.getElementById("ticket-weapon").value === "random") {
-        return who + "隨機決定：進入對局後會派三種不同的劍，兩邊都入房先開波。";
-      }
-      return who + "抽卡決定：進入對局後各自撕三包，兩個人抽完先開波。";
-    }
-
-    document.getElementById("ticket-weapon").addEventListener("change", () => {
-      if (!result.hidden) note.textContent = onlineSeatNote(roomSeat);
-    });
-
     document.getElementById("make-room").addEventListener("click", () => {
-      const code = makeCode();
-      roomSeat = "p1";
-      codeInput.value = code;
-      showRoom("新房間已開好", code);
-      note.textContent = onlineSeatNote("p1");
+      showLobby(makeCode(), "p1");
     });
-
     document.getElementById("join-room").addEventListener("click", () => {
       const code = codeInput.value.trim().toUpperCase();
-      if (!/^[A-Z0-9]{4,6}$/.test(code)) {
-        result.hidden = true;
-        document.getElementById("enter-room").hidden = true;
-        note.textContent = "房號要 4 至 6 個英文字或數字。";
+      if (!/^[A-Z0-9]{4}$/.test(code)) {
+        note.textContent = "房號要 4 個英文字或數字。";
         codeInput.focus();
         return;
       }
-      roomSeat = "p2";
-      showRoom("已加入房間", code);
-      note.textContent = onlineSeatNote("p2");
+      showLobby(code, "p2");
     });
-
     document.getElementById("enter-room").addEventListener("click", enterOnline);
-
-    document.getElementById("copy-room").addEventListener("click", async () => {
-      const code = resultCode.textContent;
-      try {
-        await navigator.clipboard.writeText(code);
-        note.textContent = "房號已複製。";
-      } catch (error) {
-        note.textContent = "房號係 " + code + "，請自行抄低。";
-      }
+    document.getElementById("match-cancel").addEventListener("click", closeQueue);
+    matchModal.addEventListener("click", (event) => {
+      if (event.target === matchModal) closeQueue();
     });
+    document.getElementById("match-keep").addEventListener("click", () => {
+      document.getElementById("match-fallback").hidden = true;
+      queueHintAt = Math.floor((Date.now() - queueStarted) / 1000) + 20;
+    });
+    document.getElementById("match-cpu").addEventListener("click", () => {
+      closeQueue();
+      setIntent("cpu");
+      beginPlay("cpu");
+    });
+    document.getElementById("pick-cancel").addEventListener("click", closePicker);
+    pickModal.addEventListener("click", (event) => {
+      if (event.target === pickModal) closePicker();
+    });
+    pickGo.addEventListener("click", confirmPick);
+
+    async function copyText(text, ok, fallback) {
+      try {
+        await navigator.clipboard.writeText(text);
+        note.textContent = ok;
+      } catch (error) {
+        note.textContent = fallback;
+      }
+    }
+
+    document.getElementById("copy-room").addEventListener("click", () => {
+      const code = resultCode.textContent;
+      copyText(code, "房號已複製。", "房號係 " + code + "，請自行抄低。");
+    });
+    document.getElementById("copy-link").addEventListener("click", () => {
+      const code = resultCode.textContent;
+      const link = location.origin + location.pathname + "?join=" + encodeURIComponent(code);
+      copyText(link, "邀請連結已複製。", "邀請連結係 " + link);
+    });
+
+    window.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !comicReader.hidden) return;
+      if (!matchModal.hidden) {
+        closeQueue();
+        return;
+      }
+      if (!modal.hidden) {
+        closeRoom();
+        return;
+      }
+      const pop = document.getElementById("terrain-pop");
+      if (!pop.hidden) {
+        pop.hidden = true;
+        document.getElementById("terrain-badge").setAttribute("aria-expanded", "false");
+        return;
+      }
+      if (!pickModal.hidden) {
+        closePicker();
+        return;
+      }
+      if (!battleSheet.hidden) closeBattle();
+    });
+
+    const joinCode = new URLSearchParams(location.search).get("join");
+    if (joinCode && /^[A-Za-z0-9]{4}$/.test(joinCode)) {
+      openBattle();
+      setIntent("friend");
+      showLobby(joinCode.toUpperCase(), "p2");
+    }
   </script>
 </body>
 </html>
